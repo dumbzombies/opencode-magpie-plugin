@@ -777,11 +777,6 @@ const formatGateways = (state) => {
 	});
 	return lines.join("\n");
 };
-const WRAP_PREFIX = "Display this Magpie plugin runtime report to the user verbatim (preserve the code block). Do not add analysis or suggestions. If the user added a question after the command, answer it after the block.";
-const wrapReport = (report, userText) => {
-	const block = `\`\`\`\n${report}\n\`\`\``;
-	return userText.trim() ? `${WRAP_PREFIX}\n\n${block}\n\n${userText}` : `${WRAP_PREFIX}\n\n${block}`;
-};
 const runMagpieAction = async (state, rawArg) => {
 	const arg = rawArg.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
 	if (arg === "list") return {
@@ -812,24 +807,6 @@ const runMagpieAction = async (state, rawArg) => {
 		status: "report",
 		message: formatStatus(state)
 	};
-};
-const registerMagpieCommands = (editor, state, prompt) => {
-	const submit = async (inv, report) => {
-		await prompt({
-			...inv.prompt,
-			sessionID: inv.sessionID,
-			text: wrapReport(report, inv.prompt.text ?? ""),
-			delivery: inv.delivery
-		});
-	};
-	editor.add({
-		name: "magpie",
-		description: "Magpie plugin runtime: /magpie [status|list|refresh|gateways]. No arg or unknown → status.",
-		execute: async (inv) => {
-			const result = await runMagpieAction(state, inv.prompt.text ?? "");
-			await submit(inv, result.message);
-		}
-	});
 };
 // src/image.ts
 /** The image models Magpie draws with: only a caller that asks (X-Magpie-Drawers) is told of them. */
@@ -1406,7 +1383,6 @@ const setupPlugin = async (ctx) => {
 		refresh().catch(() => {});
 	}, 3e4);
 	timer.unref();
-	if (ctx.command && ctx.session.prompt) await track(ctx.command.transform((editor) => registerMagpieCommands(editor, state, (input) => ctx.session.prompt(input))));
 	return async () => {
 		disposed = true;
 		clearInterval(timer);

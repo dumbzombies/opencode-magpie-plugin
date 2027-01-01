@@ -1,6 +1,5 @@
 import type { GatewayConnection } from './gateway.js';
 import type { Inventory } from './catalog.js';
-import type { CommandEditor, CommandInvocation, SessionPromptInput } from './opencode.js';
 import type { MagpieRpcResult } from './rpc.js';
 
 export type MagpieGatewayState = {
@@ -90,16 +89,6 @@ export const formatGateways = (state: MagpieRuntimeState): string => {
   return lines.join('\n');
 };
 
-const WRAP_PREFIX =
-  'Display this Magpie plugin runtime report to the user verbatim (preserve the code block). Do not add analysis or suggestions. If the user added a question after the command, answer it after the block.';
-
-const wrapReport = (report: string, userText: string): string => {
-  const block = `\`\`\`\n${report}\n\`\`\``;
-  return userText.trim()
-    ? `${WRAP_PREFIX}\n\n${block}\n\n${userText}`
-    : `${WRAP_PREFIX}\n\n${block}`;
-};
-
 export const runMagpieAction = async (
   state: MagpieRuntimeState,
   rawArg: string,
@@ -122,29 +111,4 @@ export const runMagpieAction = async (
   }
   // status or unknown → status
   return { status: 'report', message: formatStatus(state) };
-};
-
-export const registerMagpieCommands = (
-  editor: CommandEditor,
-  state: MagpieRuntimeState,
-  prompt: (input: SessionPromptInput) => Promise<unknown>,
-): void => {
-  const submit = async (inv: CommandInvocation, report: string): Promise<void> => {
-    await prompt({
-      ...inv.prompt,
-      sessionID: inv.sessionID,
-      text: wrapReport(report, inv.prompt.text ?? ''),
-      delivery: inv.delivery,
-    });
-  };
-
-  editor.add({
-    name: 'magpie',
-    description:
-      'Magpie plugin runtime: /magpie [status|list|refresh|gateways]. No arg or unknown → status.',
-    execute: async (inv) => {
-      const result = await runMagpieAction(state, inv.prompt.text ?? '');
-      await submit(inv, result.message);
-    },
-  });
 };

@@ -5,11 +5,9 @@ import {
   formatGateways,
   formatList,
   formatStatus,
-  registerMagpieCommands,
   runMagpieAction,
   type MagpieRuntimeState,
 } from '../src/commands.js';
-import type { CommandDefinition, CommandEditor, CommandInvocation, SessionPromptInput } from '../src/opencode.js';
 
 const buildInventory = (rows: MagpieModel[]): Inventory => {
   const map = new Map<string, Inventory[number]>();
@@ -125,68 +123,6 @@ describe('formatGateways', () => {
 
   it('shows placeholder when no gateways configured', () => {
     expect(formatGateways(state({ gateways: [] }))).toContain('(none configured)');
-  });
-});
-
-const inv = (text: string): CommandInvocation => ({
-  sessionID: 'ses-test',
-  prompt: { text },
-  delivery: 'steer',
-});
-
-const harness = (s: MagpieRuntimeState): { def: CommandDefinition; prompt: (i: SessionPromptInput) => Promise<void>; captured: () => SessionPromptInput | undefined } => {
-  let captured: SessionPromptInput | undefined;
-  let def: CommandDefinition;
-  const editor: CommandEditor = { add: (d) => { def = d; } };
-  registerMagpieCommands(editor, s, async (input) => { captured = input; });
-  return { get def() { return def!; }, prompt: async () => {}, captured: () => captured };
-};
-
-describe('registerMagpieCommands', () => {
-  it('registers a single magpie command', () => {
-    const h = harness(state());
-    expect(h.def.name).toBe('magpie');
-    expect(h.def.description).toBeTruthy();
-  });
-
-  it('default subcommand is status', async () => {
-    const h = harness(state());
-    await h.def.execute(inv(''));
-    expect(h.captured()?.text).toContain('Magpie plugin runtime status');
-    expect(h.captured()?.text).toContain('```');
-  });
-
-  it('list subcommand lists models', async () => {
-    const h = harness(state());
-    await h.def.execute(inv('list'));
-    expect(h.captured()?.text).toContain('magpie-cursor/gpt-5.5');
-  });
-
-  it('gateways subcommand lists gateways', async () => {
-    const h = harness(state());
-    await h.def.execute(inv('gateways'));
-    expect(h.captured()?.text).toContain('type: local');
-    expect(h.captured()?.text).toContain('type: remote');
-  });
-
-  it('refresh subcommand triggers refreshNow and reports status', async () => {
-    const refreshed = vi.fn(async () => {});
-    const h = harness(state({ refreshNow: refreshed }));
-    await h.def.execute(inv('refresh'));
-    expect(refreshed).toHaveBeenCalled();
-    expect(h.captured()?.text).toContain('Magpie plugin runtime status');
-  });
-
-  it('refresh surfaces errors', async () => {
-    const h = harness(state({ refreshNow: async () => { throw new Error('gateway down'); } }));
-    await h.def.execute(inv('refresh'));
-    expect(h.captured()?.text).toContain('refresh failed: gateway down');
-  });
-
-  it('preserves user question text after the block', async () => {
-    const h = harness(state());
-    await h.def.execute(inv('list   why so few?'));
-    expect(h.captured()?.text).toContain('why so few?');
   });
 });
 

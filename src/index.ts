@@ -11,7 +11,7 @@ import { loadCatalogCache } from './catalog-cache.js';
 import { loadFastModelIDs } from './fast-models.js';
 import { fetchModels, resolveConnection } from './gateway.js';
 import { createTrackedSetup, type Plugin2, reloadProviderCatalog } from './opencode.js';
-import { registerMagpieCommands, runMagpieAction, type MagpieRuntimeState } from './commands.js';
+import { runMagpieAction, type MagpieRuntimeState } from './commands.js';
 import { SERVER_ID } from './ids.js';
 import { rpcDefinition } from './rpc.js';
 import { registerMagpieSkills, registerMagpieTools } from './tools.js';
@@ -214,14 +214,6 @@ export const setupPlugin: Plugin2['setup'] = async (ctx) => {
     void refresh().catch(() => {});
   }, 30_000);
   timer.unref();
-
-  if (ctx.command && ctx.session.prompt) {
-    await track(
-      ctx.command.transform((editor) =>
-        registerMagpieCommands(editor, state, (input) => ctx.session.prompt!(input)),
-      ),
-    );
-  }
 
   return async () => {
     disposed = true;

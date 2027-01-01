@@ -267,7 +267,8 @@ const priceInProvider = (catalog, maker, id) => {
 	const price = catalogPrice(exact?.cost);
 	if (price) return price;
 	const prices = entries.filter((model) => model.canonical_model_id?.toLowerCase() === canonical).map((model) => catalogPrice(model.cost)).filter((price) => price !== void 0);
-	return prices.length && prices.every((price) => JSON.stringify(price) === JSON.stringify(prices[0])) ? prices[0] : void 0;
+	const first = prices[0];
+	return prices.length && prices.every((price) => price.input === first.input && price.output === first.output && price.cache.read === first.cache.read && price.cache.write === first.cache.write) ? first : void 0;
 };
 // src/catalog.ts
 /** Whether any model Magpie lists has no price in any source, which asks for a fresher catalog. */
@@ -567,9 +568,9 @@ const resolveConnection = async (options) => {
 };
 const resolveBaseURL = async () => {
 	if (process.env.MAGPIE_ADDR) {
-		const addr = process.env.MAGPIE_ADDR.replace(/^:/, "127.0.0.1:");
-		const url = new URL(addr.includes("://") ? addr : `http://${addr}`);
-		if (url.hostname === "0.0.0.0" || url.hostname === "[::]") url.hostname = "127.0.0.1";
+		const normalized = process.env.MAGPIE_ADDR.replace(/^\[::\](:\d+)?$/, (_, port) => `127.0.0.1${port ?? ""}`).replace(/^::(\d*)$/, (_, port) => `127.0.0.1${port ? `:${port}` : ""}`).replace(/^:(?=\d)/, "127.0.0.1:");
+		const url = new URL(normalized.includes("://") ? normalized : `http://${normalized}`);
+		if (url.hostname === "0.0.0.0") url.hostname = "127.0.0.1";
 		if (![
 			"127.0.0.1",
 			"localhost",
@@ -1379,7 +1380,7 @@ const setupPlugin = async (ctx) => {
 		throw error;
 	}
 	const apply = async (next) => {
-		if (disposed || JSON.stringify(next) === JSON.stringify(inventories)) return;
+		if (disposed) return;
 		const previous = providers;
 		providers = merge(next);
 		try {

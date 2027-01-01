@@ -72,9 +72,12 @@ export const resolveConnection = async (options?: unknown): Promise<GatewayConne
 
 export const resolveBaseURL = async (): Promise<string> => {
   if (process.env.MAGPIE_ADDR) {
-    const addr = process.env.MAGPIE_ADDR.replace(/^:/, '127.0.0.1:');
-    const url = new URL(addr.includes('://') ? addr : `http://${addr}`);
-    if (url.hostname === '0.0.0.0' || url.hostname === '[::]') url.hostname = '127.0.0.1';
+    const normalized = process.env.MAGPIE_ADDR
+      .replace(/^\[::\](:\d+)?$/, (_, port) => `127.0.0.1${port ?? ''}`)
+      .replace(/^::(\d*)$/, (_, port) => `127.0.0.1${port ? `:${port}` : ''}`)
+      .replace(/^:(?=\d)/, '127.0.0.1:');
+    const url = new URL(normalized.includes('://') ? normalized : `http://${normalized}`);
+    if (url.hostname === '0.0.0.0') url.hostname = '127.0.0.1';
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
       throw new Error('Magpie 自动启动仅支持本机 MAGPIE_ADDR。');
     }

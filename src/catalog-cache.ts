@@ -252,8 +252,15 @@ const priceInProvider = (
     .filter((model) => model.canonical_model_id?.toLowerCase() === canonical)
     .map((model) => catalogPrice(model.cost));
   const prices = matches.filter((price) => price !== undefined);
+  const first = prices[0];
   return prices.length &&
-    prices.every((price) => JSON.stringify(price) === JSON.stringify(prices[0]))
-    ? prices[0]
+    prices.every(
+      (price) =>
+        price.input === first.input &&
+        price.output === first.output &&
+        price.cache.read === first.cache.read &&
+        price.cache.write === first.cache.write,
+    )
+    ? first
     : undefined;
 };

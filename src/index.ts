@@ -186,7 +186,7 @@ export const setupPlugin: Plugin2['setup'] = async (ctx) => {
   // the same, so a model it lists but prices nowhere gets one on the next refresh
   // rather than waiting out the day-long catalog age.
   const apply = async (next: Inventory[]): Promise<void> => {
-    if (disposed || JSON.stringify(next) === JSON.stringify(inventories)) return;
+    if (disposed) return;
     const previous = providers;
     providers = merge(next);
     try {

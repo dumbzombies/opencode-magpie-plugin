@@ -31,6 +31,7 @@ function client(ctx: V2TuiContext): RpcClient {
 // "RPC is unavailable" for an id that appears a moment later. Retry briefly
 // instead of failing the first /magpie of a session.
 const RETRY = /rpc\.(unavailable|method_not_found)|rpc is unavailable|unknown rpc|not (found|registered)/i
+// The server plugin loads after the TUI; retry for up to 5 s before giving up.
 const ATTEMPTS = 20
 const DELAY_MS = 250
 

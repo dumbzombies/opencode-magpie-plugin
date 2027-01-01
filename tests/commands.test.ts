@@ -4,6 +4,7 @@ import type { GatewayConnection } from '../src/gateway.js';
 import {
   formatGateways,
   formatList,
+  formatRefresh,
   formatStatus,
   runMagpieAction,
   type MagpieRuntimeState,
@@ -148,12 +149,39 @@ describe('runMagpieAction', () => {
     expect(await runMagpieAction(state(), '')).toEqual({ status: 'report', message: expected });
   });
 
-  it('refresh success returns ok with refreshed status', async () => {
-    const refreshed = vi.fn(async () => {});
-    const s = state({ refreshNow: refreshed });
+  it('refresh success returns ok with added/removed model counts', async () => {
+    const next = buildInventory([
+      { id: 'cursor/gpt-5.5', owned_by: 'cursor', display_name: 'GPT-5.5' },
+      { id: 'cursor/gpt-6', owned_by: 'cursor', display_name: 'GPT-6' },
+    ]);
+    let current: Inventory[] = [inventory, []];
+    const s = state({
+      getInventories: () => current,
+      refreshNow: vi.fn(async () => {
+        current = [next, []];
+      }),
+    });
     const result = await runMagpieAction(s, 'refresh');
-    expect(refreshed).toHaveBeenCalled();
-    expect(result).toEqual({ status: 'ok', message: formatStatus(s) });
+    expect(result.status).toBe('ok');
+    expect(result.message).toContain('Magpie catalog refreshed');
+    expect(result.message).toContain('models: 2');
+    expect(result.message).toContain('added: 1');
+    expect(result.message).toContain('removed: 1');
+  });
+
+  it('formatRefresh reports unchanged catalog', () => {
+    const ids = new Set(['magpie-cursor/gpt-5.5']);
+    expect(formatRefresh(ids, ids, [inventory], 1_700_000_000_000)).toBe(
+      [
+        'Magpie catalog refreshed',
+        '',
+        'last refresh: 2023-11-14T22:13:20.000Z',
+        'providers: 2',
+        'models: 1',
+        'added: 0',
+        'removed: 0',
+      ].join('\n'),
+    );
   });
 
   it('refresh failure returns error with the initial report and failure reason', async () => {

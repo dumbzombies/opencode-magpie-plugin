@@ -777,6 +777,31 @@ const formatGateways = (state) => {
 	});
 	return lines.join("\n");
 };
+const modelIDSet = (inventories) => {
+	const ids = /* @__PURE__ */ new Set();
+	for (const inv of inventories) for (const { models } of inv) for (const model of models) ids.add(model.modelID);
+	return ids;
+};
+const countProviders = (inventories) => {
+	let total = 0;
+	for (const inv of inventories) total += inv.length;
+	return total;
+};
+const formatRefresh = (before, after, inventories, ms) => {
+	let added = 0;
+	for (const id of after) if (!before.has(id)) added++;
+	let removed = 0;
+	for (const id of before) if (!after.has(id)) removed++;
+	return [
+		"Magpie catalog refreshed",
+		"",
+		`last refresh: ${formatTime(ms)}`,
+		`providers: ${countProviders(inventories)}`,
+		`models: ${after.size}`,
+		`added: ${added}`,
+		`removed: ${removed}`
+	].join("\n");
+};
 const runMagpieAction = async (state, rawArg) => {
 	const arg = rawArg.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
 	if (arg === "list") return {
@@ -788,18 +813,18 @@ const runMagpieAction = async (state, rawArg) => {
 		message: formatGateways(state)
 	};
 	if (arg === "refresh") {
-		let report = formatStatus(state);
+		const before = modelIDSet(state.getInventories());
 		try {
 			await state.refreshNow();
-			report = formatStatus(state);
+			const after = modelIDSet(state.getInventories());
 			return {
 				status: "ok",
-				message: report
+				message: formatRefresh(before, after, state.getInventories(), state.getLastRefresh())
 			};
 		} catch (error) {
 			return {
 				status: "error",
-				message: `${report}\n\nrefresh failed: ${error instanceof Error ? error.message : String(error)}`
+				message: `${formatStatus(state)}\n\nrefresh failed: ${error instanceof Error ? error.message : String(error)}`
 			};
 		}
 	}

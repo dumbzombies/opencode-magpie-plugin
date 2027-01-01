@@ -89,6 +89,43 @@ export const formatGateways = (state: MagpieRuntimeState): string => {
   return lines.join('\n');
 };
 
+const modelIDSet = (inventories: readonly Inventory[]): Set<string> => {
+  const ids = new Set<string>();
+  for (const inv of inventories) {
+    for (const { models } of inv) {
+      for (const model of models) ids.add(model.modelID);
+    }
+  }
+  return ids;
+};
+
+const countProviders = (inventories: readonly Inventory[]): number => {
+  let total = 0;
+  for (const inv of inventories) total += inv.length;
+  return total;
+};
+
+export const formatRefresh = (
+  before: Set<string>,
+  after: Set<string>,
+  inventories: readonly Inventory[],
+  ms: number | null,
+): string => {
+  let added = 0;
+  for (const id of after) if (!before.has(id)) added++;
+  let removed = 0;
+  for (const id of before) if (!after.has(id)) removed++;
+  return [
+    'Magpie catalog refreshed',
+    '',
+    `last refresh: ${formatTime(ms)}`,
+    `providers: ${countProviders(inventories)}`,
+    `models: ${after.size}`,
+    `added: ${added}`,
+    `removed: ${removed}`,
+  ].join('\n');
+};
+
 export const runMagpieAction = async (
   state: MagpieRuntimeState,
   rawArg: string,
@@ -97,15 +134,18 @@ export const runMagpieAction = async (
   if (arg === 'list') return { status: 'report', message: formatList(state) };
   if (arg === 'gateways') return { status: 'report', message: formatGateways(state) };
   if (arg === 'refresh') {
-    let report = formatStatus(state);
+    const before = modelIDSet(state.getInventories());
     try {
       await state.refreshNow();
-      report = formatStatus(state);
-      return { status: 'ok', message: report };
+      const after = modelIDSet(state.getInventories());
+      return {
+        status: 'ok',
+        message: formatRefresh(before, after, state.getInventories(), state.getLastRefresh()),
+      };
     } catch (error) {
       return {
         status: 'error',
-        message: `${report}\n\nrefresh failed: ${error instanceof Error ? error.message : String(error)}`,
+        message: `${formatStatus(state)}\n\nrefresh failed: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
   }

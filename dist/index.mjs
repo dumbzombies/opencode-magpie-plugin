@@ -1282,12 +1282,12 @@ const setupPlugin = async (ctx) => {
 	const warn = (message, error, baseURL) => {
 		console.warn(baseURL ? `[magpie] ${baseURL} ${message}` : `[magpie] ${message}`, error instanceof Error ? error.message : String(error));
 	};
-	const discover = async (previous) => Promise.all(gateways.map(async ({ connection, presentation }, index) => {
+	const discover = async (previous, strict = false) => Promise.all(gateways.map(async ({ connection, presentation }, index) => {
 		const last = previous?.[index];
 		try {
 			return await loadGatewayInventory(connection, presentation, last && hasUnpricedModel(last));
 		} catch (error) {
-			if (!previous && !multi) throw error;
+			if (!previous && !multi || strict) throw error;
 			warn(previous ? "模型刷新失败，保留上次目录：" : "模型发现失败，将在下一轮重试：", error, multi ? connection.baseURL : void 0);
 			return last ?? [];
 		}
@@ -1313,13 +1313,36 @@ const setupPlugin = async (ctx) => {
 		});
 		return providers;
 	};
-	let inventories = await discover();
-	let lastRefresh = Date.now();
-	let providers = merge(inventories);
 	const { track, cleanup } = createTrackedSetup();
 	let disposed = false;
 	let refreshing = false;
+	let inventories = [];
+	let lastRefresh = null;
+	let providers = merge(inventories);
+	let refresh = async () => {};
+	const state = {
+		gateways: gateways.map(({ connection, apiURL }) => ({
+			connection,
+			apiURL
+		})),
+		getInventories: () => inventories,
+		getLastRefresh: () => lastRefresh,
+		isRefreshing: () => refreshing,
+		refreshNow: () => refresh()
+	};
+	if (ctx.rpc) try {
+		await track(ctx.rpc.register(rpcDefinition, { run: async (input) => {
+			const arg = input?.arg;
+			return await runMagpieAction(state, typeof arg === "string" ? arg : "");
+		} }));
+	} catch (error) {
+		await cleanup();
+		throw error;
+	}
 	try {
+		inventories = await discover();
+		lastRefresh = Date.now();
+		providers = merge(inventories);
 		await track(ctx.provider.transform((editor) => {
 			providers.forEach(({ info, models }) => {
 				editor.add({
@@ -1367,35 +1390,22 @@ const setupPlugin = async (ctx) => {
 			throw error;
 		}
 	};
-	const refresh = async () => {
+	refresh = async () => {
 		if (disposed || refreshing) return;
 		refreshing = true;
 		try {
-			await apply(await discover(inventories));
+			await apply(await discover(inventories, true));
 		} catch (error) {
 			warn("模型刷新失败，保留上次目录：", error);
+			throw error;
 		} finally {
 			refreshing = false;
 		}
 	};
 	const timer = setInterval(() => {
-		refresh();
+		refresh().catch(() => {});
 	}, 3e4);
 	timer.unref();
-	const state = {
-		gateways: gateways.map(({ connection, apiURL }) => ({
-			connection,
-			apiURL
-		})),
-		getInventories: () => inventories,
-		getLastRefresh: () => lastRefresh,
-		isRefreshing: () => refreshing,
-		refreshNow: refresh
-	};
-	if (ctx.rpc) await track(ctx.rpc.register(rpcDefinition, { run: async (input) => {
-		const arg = input?.arg;
-		return await runMagpieAction(state, typeof arg === "string" ? arg : "");
-	} }));
 	if (ctx.command && ctx.session.prompt) await track(ctx.command.transform((editor) => registerMagpieCommands(editor, state, (input) => ctx.session.prompt(input))));
 	return async () => {
 		disposed = true;

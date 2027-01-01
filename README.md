@@ -1,50 +1,87 @@
 # opencode-magpie-plugin
 
 [![npm](https://img.shields.io/npm/v/opencode-magpie-plugin)](https://www.npmjs.com/package/opencode-magpie-plugin)
-[![CI](https://github.com/yee94/yuri-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/yee94/yuri-plugins/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D22-brightgreen)](https://nodejs.org/)
 
-**把 Magpie 里的模型、路由组、生图和视频生成能力带进 OpenCode V2，不再手工维护另一份模型配置。**
+OpenCode V2 plugin that brings Magpie's models, routing groups, image generation, and video generation into OpenCode without maintaining a second model configuration.
 
-你已经用 Magpie 管理了 Cursor、WorkBuddy 或远程网关，希望 OpenCode 里的列表能跟着更新，也能看清模型来源、能力和参考价格。这个插件负责这一侧的接入和呈现；账号登录、路由和请求转发仍交给 Magpie。
+If you already use Magpie to manage Cursor, WorkBuddy, or a remote gateway, this plugin keeps OpenCode's model list, capabilities, and reference prices in sync. Account login, routing, and request forwarding stay in Magpie.
 
-## 它解决什么问题
+## Contents
 
-Magpie 管理多个服务的账号、模型、协议转换和路由；这个插件负责把这些能力接入 OpenCode。
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [Provider names and model IDs](#provider-names-and-model-ids)
+- [Catalog and request behavior](#catalog-and-request-behavior)
+- [Runtime commands](#runtime-commands)
+- [Image and video generation](#image-and-video-generation)
+- [Pricing and cost tracking](#pricing-and-cost-tracking)
+- [Package entry points](#package-entry-points)
+- [Local development](#local-development)
+- [Security](#security)
+- [Troubleshooting](#troubleshooting)
+- [Testing and release](#testing-and-release)
+- [Changelog](#changelog)
+- [Contributing](#contributing)
+- [Support](#support)
+- [Related projects and license](#related-projects-and-license)
+
+## Features
+
+- Discover models, providers, and routing groups from a local or remote Magpie gateway at startup and refresh the catalog every 30 seconds.
+- Use OpenCode's native Chat, Responses, or Anthropic runtime according to Magpie's `native_endpoints` metadata.
+- Preserve model capabilities, context limits, output limits, modalities, reasoning levels, and Fast variants.
+- Expose image generation and video generation tools plus their agent skills.
+- Reuse Magpie's account and service credentials; the plugin does not copy upstream tokens.
+- Start a local Magpie gateway automatically when it is installed but not running.
+- Provide a built-in price table with models.dev fallback and provider-specific overrides.
+- Inspect runtime state instantly in the TUI with `/magpie`.
 
 ```text
 OpenCode V2
-  ├─ /models：Cursor、WorkBuddy、Magpie（路由分组）
-  ├─ 模型能力、上下文限制、reasoning 档位和价格
-  └─ 原生 Chat / Responses / Anthropic 请求
+  ├─ /models: Cursor, WorkBuddy, Magpie routing groups
+  ├─ capabilities, context limits, reasoning levels, and prices
+  └─ Chat / Responses / Anthropic requests
           ↓
-    本机或远程 Magpie 网关
+    local or remote Magpie gateway
           ↓
-    Cursor / WorkBuddy / 其他已配置服务
+    Cursor / WorkBuddy / other configured services
 ```
 
-- `opencode.jsonc` 只加载插件，不维护 `providers.models`。
-- 启动时发现目录，每 30 秒刷新；服务新增、模型下线都能反映到 OpenCode。
-- Provider 显示 Magpie 中的分组名称，而不是统一挤在一个 “Magpie” 下。路由分组默认仍归入 Magpie；要换呈现方式，在插件 `options` 里声明，不要改构建产物。
-- 内置独立价格表和模型名归一化逻辑，支持输入、输出、缓存读取与写入价格。
-- Magpie 已安装但未运行时自动启动；macOS 上找到 app 内的可执行文件时优先启动 app，保留路由页；未安装时给出安装链接。
-- 登录和服务凭据由 Magpie 管理，插件不需要复制上游 token。
+This is an integration plugin, not a replacement for Magpie. Inference requests still go through the configured Magpie gateway. If you are dealing with rejected Claude Code subscription-channel TUI requests, see the separate package `magpie-claude-opencode-adapter`; this package does not include that prompt rewrite.
 
-这不是一个绕过 Magpie 的社区插件宿主：**推理请求仍经过所配置的 Magpie 网关**。
+## Requirements
 
-如果你遇到的是 Claude Code 订阅渠道的 TUI 请求被拒绝，请看另一个独立包 [`magpie-claude-opencode-adapter`](../magpie-claude-opencode-adapter/README.md)。本包不包含那段提示词改写，也不会自动启用它。
+1. **OpenCode V2** with support for `setup()`, `provider.transform`, and the native provider runtime. V1 is not supported. The host supplies the optional peer dependency `@opencode/plugin` `^2.3.2`. The `./tui` entry uses `@opencode/plugin/tui`; the experimental `./gui-experimental` entry targets Yuri's `@opencode/plugin/gui` runtime, which is not part of `@opencode/plugin@2.7.0`.
+2. **Node.js 22 or newer** (`engines.node >= 22`).
+3. **Magpie** installed from the [Magpie website](https://usemagpie.ai/) and logged in to the services you need, with the required models enabled. When using a remote gateway, Magpie does not need to be installed locally.
+4. The gateway must be reachable from the OpenCode service process. The local default is `http://127.0.0.1:3425`; see [Configuration](#configuration) for remote gateways.
 
-## 前置条件
+Plugin loading and Cursor / WorkBuddy catalog registration are verified on macOS. Local gateway startup and Windows/Linux behavior are implemented but not yet verified across all platforms.
 
-1. 使用支持 `setup()`、`provider.transform` 和原生 provider runtime 的 **OpenCode V2**。不支持 V1。
-2. 从 [Magpie 官网](https://usemagpie.ai/zh/) 安装 Magpie，并在其中登录需要的服务、启用模型；使用远程网关时，本机无需安装。
-3. 网关对 OpenCode 服务进程可访问。本机默认地址 `http://127.0.0.1:3425`；远程连接见下方配置。
+## Installation
 
-包的 Node.js 要求为 **22 或更高**。macOS 上已验证插件加载与 Cursor / WorkBuddy 目录注册；Windows 和 Linux 的实际网关联调尚未验证。
+Install directly from GitHub:
 
-## 安装
+```sh
+opencode plugin add github:dumbzombies/opencode-magpie-plugin
+```
 
-在全局 `~/.config/opencode/opencode.jsonc` 中加入插件；如果已有 `plugins` 数组，追加即可：
+Or install the published package from npm:
+
+```sh
+opencode plugin add opencode-magpie-plugin
+```
+
+To pin a specific published version, append `@<version>` to the package name, for example `opencode-magpie-plugin@0.8.0`.
+
+`opencode plugin add` installs the package and writes it into the global OpenCode configuration. Global configuration is usually `~/.config/opencode/opencode.json` or `opencode.jsonc`; OpenCode V2 also checks project-local `.opencode/opencode.json` / `.opencode/opencode.jsonc` files and creates `~/.config/opencode/opencode.json` when no configuration exists yet.
+
+To configure it manually instead, add the plugin to the global configuration file (for example `~/.config/opencode/opencode.json` or `opencode.jsonc`):
 
 ```jsonc
 {
@@ -53,50 +90,29 @@ OpenCode V2
 }
 ```
 
-也可以固定版本：
+OpenCode can install plugins from npm registry packages or Git package specifiers, so you do not need to install the package globally first. Do not load both the npm version and a local file version of this plugin at the same time.
 
-```jsonc
-{
-    "plugins": ["opencode-magpie-plugin@0.7.1"]
-}
-```
-
-OpenCode 会从公网 npm 安装插件，不需要先全局安装 npm 包。不要同时加载本插件的 npm 版和本地 file 版。
-
-重启 OpenCode 服务，使全局配置生效：
+Restart the OpenCode service after changing plugin configuration:
 
 ```sh
 opencode service restart
 ```
 
-打开 `/plugins`，应看到 `magpie.providers`；打开 `/models`，选择 Cursor、WorkBuddy 等分组下的模型。
+Verify that `magpie.providers` appears in `/plugins`, then open `/models` and select models under the Cursor, WorkBuddy, or Magpie groups.
 
-### Provider 名称与模型 ID
+## Quick start
 
-显示名与 Magpie 保持一致，只去掉上下文窗口前的空格（`Claude Opus 5.5 @ 1m` 显示为 `Claude Opus 5.5 @1m`）。模型 ID 不变。内部 ID 使用命名空间，避免覆盖另一个 Cursor / WorkBuddy 插件：
+1. Install the plugin with the command above.
+2. Restart the service: `opencode service restart`.
+3. Open `/plugins` and confirm `magpie.providers` is loaded.
+4. Open `/models` and pick a model from a Magpie group.
+5. Check the live catalog from the TUI with `/magpie status` or `/magpie list`.
 
-| OpenCode 中的显示名 | 内部 provider ID | 示例模型引用 | 发给 Magpie 的 model |
-| --- | --- | --- | --- |
-| Cursor | `magpie-cursor` | `magpie-cursor/gpt-5.5` | `cursor/gpt-5.5` |
-| WorkBuddy | `magpie-workbuddy` | `magpie-workbuddy/claude-opus-4-6` | `workbuddy/claude-opus-4-6` |
-| Magpie Group | `magpie-group` | `magpie-group/auto` | `group/auto` |
-| Magpie Auto | `magpie-auto` | `magpie-auto/auto-glm-5.2` | `auto/glm-5.2` |
-| Group · Remote Magpie | `magpie-remote-magpie%2Fgroup` | `magpie-remote-magpie%2Fgroup/group/auto` | `remote-magpie/group/auto` |
-| Auto · Remote Magpie | `magpie-remote-magpie%2Fauto` | `magpie-remote-magpie%2Fauto/auto/glm-5.2` | `remote-magpie/auto/glm-5.2` |
+The `/magpie` slash command is provided by the `./tui` plugin entry. The server entry registers the matching RPC method, so the command renders immediately in a toast without calling a model.
 
-示例模型仅说明格式，实际列表取决于 Magpie 当前账号与配置。Magpie 自定义 provider ID 会原样映射为带 `magpie-` 前缀的 ID。
+## Configuration
 
-网关中嵌套的远程来源按内层服务独立分组，例如 `remote-magpie/cursor/gpt-5.6-terra@272k` 显示在 **Cursor · Remote Magpie** 下，WorkBuddy、Codex、Astra 等各自分组，不再由首条模型的标签决定整个 remote 的名称。该示例的 provider ID 为 `magpie-remote-magpie%2Fcursor`，模型 ID 为 `cursor/gpt-5.6-terra@272k`，请求仍发送完整的 `remote-magpie/cursor/gpt-5.6-terra@272k`。中转可以有任意多层：模型 ID 取最后一段，其前面每一层都是独立分组，例如 `remote-magpie/vps-us/cursor/gpt-5.1` 显示在 **Cursor · VPS US · Remote Magpie** 下，provider ID 为 `magpie-remote-magpie%2Fvps-us%2Fcursor`。从旧版本升级后，原先选在合并 remote 分组中的模型需要重新选择。
-
-Routing group（例如 `group/auto`）会跨多个服务路由，因此不按 `owned_by` 或首个候选服务拆成 provider。本地 `group/` 与 `auto/` 分别归到 **Magpie Group**、**Magpie Auto**；远程嵌套的 `remote-magpie/group/` 与 `remote-magpie/auto/` 分别显示为 **Group · Remote Magpie**、**Auto · Remote Magpie**。默认路由组的 provider 名称只出现一次 Magpie，不再把 Group 和 Auto 显示成同名分组。远端未给模型标签时也遵循这一规则。发送时仍保留网关原始 id，价格只用 Magpie 给出的价格，不按成员猜测。
-
-本地默认路由组的 provider ID 从 `magpie-magpie` 拆为 `magpie-group` 与 `magpie-auto`，旧模型选择需要重新选择，`options.order` 的 key 也需对应更新。选择器中的模型 ID 和发给网关的 ID 不变；远程嵌套来源与自定义分桶的 provider ID 不变。
-
-### 目录呈现
-
-新版 Auto Group 的 `auto/<model>` 也按路由组处理，默认放在 `magpie-auto`（Magpie Auto），选择器 ID 为 `auto-<model>`，请求仍发送原始 `auto/<model>`。它按 `auto-<model>` 匹配下述 `groups.prefix`，因此可用 `auto-` 单独分桶；模型名中的点号保持原样。旧的 `group/` 格式继续支持，默认放在 `magpie-group`（Magpie Group），普通厂商模型不会被自动组覆盖。自动组及其 Fast 变体仅采用 Magpie 报价。
-
-路由组的成员由 Magpie 维护；这个插件只决定 OpenCode 选择器里怎么摆。分组、显示名和排序写在 `opencode.jsonc` 的插件 `options` 里，升级插件包之后仍在，不用再改 `dist`。空 options（或仍用字符串引用插件）和不声明时完全一样：`group/` 行都在 `magpie-group`，`auto/` 行都在 `magpie-auto`。
+Plugin configuration lives in the object form of a `plugins` entry. `options` is optional; an empty or missing options object uses the defaults. Options and catalog presentation are parsed once during plugin setup, and the 30-second refresh reuses that snapshot; restart the OpenCode service after editing options.
 
 ```jsonc
 {
@@ -104,99 +120,81 @@ Routing group（例如 `group/auto`）会跨多个服务路由，因此不按 `o
     {
       "package": "opencode-magpie-plugin",
       "options": {
-        "groups": [
-          { "prefix": "adams-", "id": "adams", "name": "Adams" },
-          { "prefix": "combo-", "id": "combo", "name": "Combo" }
-        ],
-        "order": {
-          "magpie-adams": ["deepseek-v4.1-flash"],
-          "magpie-cursor": ["grok-4.7@500k"]
-        }
+        "groups": [],
+        "order": {},
+        "remote": {
+          "baseURL": "https://magpie.example.com/v1",
+          "token": "{env:MAGPIE_REMOTE_TOKEN}"
+        },
+        "agentID": "opencode"
       }
     }
   ]
 }
 ```
 
-上面只是写法示例，不是插件默认值。语义：
+The server entry accepts only these top-level option keys: `groups`, `order`, `remote`, and `agentID`. Unknown keys are rejected at startup with the path of the invalid field. To configure multiple gateways, use `gateways` as the only top-level key.
 
-- 只对 id 以 `group/` 或 `auto/` 开头的行分桶。`groups` 按 `prefix` 最长优先匹配。命中后 provider 是 `magpie-<id>`，显示名是 `name`，选择器里的模型 id 去掉这段 prefix（`group/adams-deepseek-v4.1-flash` → `magpie-adams/deepseek-v4.1-flash`）。发给 Magpie 的仍是原始 id。没匹配到的组分别回到 `magpie-group`（Magpie Group）或 `magpie-auto`（Magpie Auto），保留各自默认的选择器模型 ID。厂商模型（`cursor/`、`workbuddy/`）不受 `groups` 影响。
-- OpenCode 同 provider 内按 `time.released` 倒序排。`order` 的 key 是最终 provider id，值是最终模型 id（已去前缀），越靠前越靠前。名单里没有的保持 0，退化为字母序。`-fast` 克隆继承父模型的权重并紧跟在后面；不要给它单独写一条，除非那个 `-fast` id 自己出现在 `order` 里。provider 之间的顺序控制不了。
-- 插件不隐藏模型。网关列出的都会出现，没标价的也一样。不想在 OpenCode 里看到某个组，在 Magpie 里处理：不用了就 `magpie group rm <id>`，只对 OpenCode 收窄就用 `magpie visible opencode …`。组的成员是厂商模型时，删掉一个组不会影响把同一批模型当成员的其他组。
+### `groups`
 
-### Yuri 中的分组图标
-
-在 Yuri 里，`magpie-<id>` provider 默认都显示 Magpie 的喜鹊标，看不出是哪个组。本包提供 `./gui-experimental` 入口（Yuri GUI 薄壳，读取同一份插件 `options`），按 `groups` 向 Yuri 的 `yuri.provider-icon` 为每个 `magpie-<id>` 注册图标。组里可以多写两个可选字段：
+`groups` buckets routing-group models (`group/*` and `auto/*`) into separate OpenCode providers. It does not affect vendor models such as `cursor/*` or `workbuddy/*`.
 
 ```jsonc
-{ "prefix": "free-", "id": "free", "name": "Free", "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\">…</svg>", "lightIcon": "<svg …>…</svg>" }
+{
+  "options": {
+    "groups": [
+      { "prefix": "adams-", "id": "adams", "name": "Adams" },
+      { "prefix": "combo-", "id": "combo", "name": "Combo" }
+    ]
+  }
+}
 ```
 
-- `icon` 是深色主题下的图标，`lightIcon` 是浅色主题下的；只写 `icon` 时两种主题共用，两个都不写就用喜鹊标（深浅色自动配色）。
-- 取值是完整的 `<svg xmlns=…>` 字符串，或 PNG / WebP / JPEG 的 base64 data URI；Yuri 对 SVG 限制 16 KiB，不允许脚本、外部引用和内联 `style`。
-- 多网关配置时读取每个网关各自的 `groups`；同一个 `id` 以先出现的为准。没有出现在 `groups` 里的 provider（`magpie-group`、`magpie-auto`、Cursor 等）不受影响。
-- 图标来源放在插件 `options`，因为 Magpie 的路由组目前没有组级图标，`/v1/models` 也不导出图标。
-- OpenCode 本身不读这个入口；只有 Yuri 会加载它。
+Each group entry supports:
 
-`options` 非法会在启动时失败，并写明出错字段的路径，不会静默忽略。改 options 后要重启 OpenCode 服务（`opencode service restart`）。热重载不一定会重新执行 `setup`，目录的 30 秒刷新也仍用启动时解析的那一份。
+| Field | Required | Description |
+| --- | --- | --- |
+| `prefix` | yes | Non-empty prefix to match after `group/` or `auto-` |
+| `id` | yes | Non-empty bucket ID; provider ID is `magpie-` plus `encodeURIComponent(id)` |
+| `name` | yes | Non-empty provider display name |
+| `icon` | no | Non-empty dark-theme icon string for the Yuri GUI entry |
+| `lightIcon` | no | Non-empty light-theme icon string for the Yuri GUI entry |
 
-## 自动发现与请求行为
+Matching rules:
 
-本机模式先检查网关根路径的 `name: "magpie"`，再请求 `/v1/models`。远程模式直接请求配置的 API baseURL 下的 `models`，不探测站点根路径，以兼容只暴露 API 的反向代理。请求携带 `X-Magpie-Prices: 1` 读取可用的网关价格扩展。
+- The longest matching `prefix` wins.
+- A bare prefix such as `group/adams-` is not bucketed; there must be a model name after the prefix.
+- A matched picker model ID drops the prefix, for example `group/adams-deepseek-v4.1-flash` becomes `magpie-adams/deepseek-v4.1-flash`.
+- The original gateway model ID is never changed.
+- Unmatched groups remain in `magpie-group` or `magpie-auto`.
+- `auto/<model>` rows are matched using the picker key `auto-<model>`; dots in model names are preserved.
 
-目录映射保留模型的上下文窗口、最大输出、输入输出模态和 reasoning 档位。网关未提供有效上下文窗口时，默认使用 256K（256,000 tokens）。仅发现聊天目录；重复的无 provider 前缀别名、视频或其他非聊天专用模型不会注册为聊天模型。图片模型不进入聊天目录，改由下方的生图工具使用；视频模型同样不进入，改用视频工具。
+If `groups` is omitted or empty, routing groups use the default `magpie-group` and `magpie-auto` providers.
 
-思考强度读取新版 `reasoning_levels`，并兼容已安装版本常见的 `supported_reasoning_levels`（`{ effort }` 对象或字符串列表）。只有网关实际声明的档位才会出现，可在 OpenCode 的模型变体控件中选择，或使用 `provider/model#high` 这样的引用。`default` 保留服务默认行为，不额外生成档位；网关未提供档位时不会凭模型名称猜测。
+### `order`
 
-支持 Fast 的模型会额外显示一个 `-fast` 模型，例如 `composer-2.5` / `composer-2.5-fast`，显示名为 `Composer 2.5` / `Composer 2.5 Fast`。选择 Fast 后仍向 Magpie 发送原模型 ID，同时附带 `service_tier: "priority"`，并保留原有思考档位。检测依据是 `/v1/models` 的 `service_tiers` 包含 `priority`；本机模式在旧网关漏报时，补读本机 Magpie 配置目录的 `plugin-providers.json` 中 Cursor 的 `fast: true` 或插件的 `serviceTiers`。远程模式只采用远端模型目录的能力，不读取本机插件能力。仅扩展网关当前列出的模型，已有同名 `-fast` 模型优先，刷新时同步增删。
+`order` controls model order inside each provider. Keys are final provider IDs and values are final picker model IDs (the IDs shown in the picker after any prefix removal or `auto-` transformation).
 
-Fast 模型优先采用内置表中明确登记的 Fast 费率及上下文档位；没有独立 Fast 费率时仍沿用原模型参考价，不代表 Fast 实际费率。缺少原模型报价时仍按未知价格处理。
+```jsonc
+{
+  "options": {
+    "order": {
+      "magpie-adams": ["deepseek-v4.1-flash"],
+      "magpie-cursor": ["grok-4.7@500k"]
+    }
+  }
+}
+```
 
-根据 `native_endpoints` 选择 OpenCode 内置 runtime：
+- Earlier entries come first; models not listed keep a neutral weight and fall back to alphabetical order.
+- An entry for a provider or model that does not exist is ignored.
+- Duplicate IDs in a list keep the first occurrence.
+- Generated `-fast` clones inherit the parent model's weight and follow it. An `order` entry for a generated `-fast` ID has no effect; a `-fast` model listed directly by the gateway can be ordered normally.
+- Ordering between providers is controlled by the host and is not configurable here.
 
-| Magpie 元数据 | OpenCode runtime |
-| --- | --- |
-| 包含 `/v1/messages` | `anthropic-compatible` |
-| 否则包含 `/v1/responses` | `openai-compatible/responses` |
-| 其他情况 | `openai-compatible`（Chat Completions） |
+### `remote`
 
-消息、工具调用和工具结果由 OpenCode 原生 runtime 编码，再由 Magpie 转接。插件传递 `X-Magpie-Session` 保持会话标识，并指定 HTTP 传输。模型上游支持的完整能力仍取决于 Magpie 和相应服务。
-
-切换到 `openai` provider 时，插件会在请求编码前，将历史中超过 64 字符的工具调用 ID 稳定映射为 48 字符，并同步替换对应工具结果的 ID。这适用于 HTTP、WebSocket 及压缩请求，不修改持久化历史、工具参数或输出。实测范围见 [工具调用 ID 兼容性验证](docs/call-id-compatibility.md)。
-
-思考档位按所选协议编码：Chat 使用 `reasoning_effort`，Responses 使用 `reasoning.effort`，Anthropic 使用 `thinking.type=adaptive` 配合 `output_config.effort`；Anthropic 的 `none` 关闭 thinking。
-
-刷新成功时替换完整目录；刷新失败保留最近一次成功的目录。首次发现失败会报告初始化错误，不生成虚假的可用模型。
-
-## 生图与视频生成
-
-插件在 OpenCode 的 code mode 里注册 `magpie` 命名空间，并附带 skill，Agent 生成前先加载 skill：
-
-| 能力 | 工具 | Skill | 保存位置 |
-| --- | --- | --- | --- |
-| 生图 | `magpie.image_list`、`magpie.image_gen` | `magpie-image-generate` | 临时目录 `magpie-images/` |
-| 视频 | `magpie.video_list`、`magpie.video_gen` | `magpie-video-generate` | 临时目录 `magpie-videos/` |
-
-视频走 Magpie 的 OpenAI 风格接口：`GET /v1/models?kind=video` 列模型，`POST /v1/videos` 创建任务，`GET /v1/videos/{id}` 轮询，`GET /v1/videos/{id}/content` 下载 mp4。`video_gen` 参数：`prompt`（必填）、`model`（缺省用 Magpie 设置里选定的视频模型）、`seconds`、`size`、`image`（首帧图）、`reference_images`（参考图，数组）；图片可以是 http(s) 链接或 base64 data URI。429/503 只在响应带 `Retry-After` 时等待后重试（单次最长 60 秒），没带就把 Magpie 的原话报给用户；整个任务最长等 20 分钟，超时会带上任务 ID。成功后返回文件路径和 `[video](路径)` 链接。
-
-## 运行时命令
-
-插件注册 `/magpie` 斜杠命令，用于查看运行时状态，不需要重启 OpenCode：
-
-| 用法 | 说明 |
-| --- | --- |
-| `/magpie` 或 `/magpie status` | 网关数量、刷新状态、上次刷新时间、provider/模型总数、每个网关的连接信息 |
-| `/magpie list` | 按网关列出已发现的所有 provider 和模型（选择器 ID + 显示名） |
-| `/magpie gateways` | 每个网关的类型（本机/远程）、baseURL、agentID |
-| `/magpie refresh` | 立即触发一次目录刷新并报告结果；失败时附带错误信息 |
-
-在 TUI 里执行（`/magpie status` 等）通过插件 RPC 立即在 toast 显示报告，不调用模型。
-
-## 网关地址与启动
-
-### 远程网关与反向代理
-
-在插件 `options.remote` 中配置 **API baseURL** 和 **Magpie Gateway Key**：
+Configure a remote Magpie gateway by setting `options.remote`:
 
 ```jsonc
 {
@@ -214,25 +212,24 @@ Fast 模型优先采用内置表中明确登记的 Fast 费率及上下文档位
 }
 ```
 
-`token` 是远端 Magpie 的 **Gateway Key**（网关调用密钥），不是管理页面链接里的 `?k=` 登录密钥，也不是上游服务的 token。可直接填写密钥，或像示例一样由 OpenCode 从其服务进程环境变量展开。`remote` 可与 `groups`、`order` 同时配置。
+- `remote` accepts only `baseURL` and `token`; unknown keys are rejected.
+- `baseURL` must be an `http://` or `https://` URL without usernames, passwords, query parameters, or fragments. Trailing slashes are stripped.
+- `token` is the remote Magpie **Gateway Key**, not a management-page `?k=` login key and not an upstream service token. It must be non-empty printable ASCII without whitespace and can be a literal or an OpenCode `{env:VAR}` reference. The plugin does not expand `{env:VAR}` itself; OpenCode must expand it before the options reach the plugin, otherwise the literal text is treated as the token.
+- `baseURL` must include the full API prefix. The plugin does not add `/v1` or rewrite paths:
 
-OpenCode V2 使用 `plugins` 数组中的 `{ "package": "…", "options": { … } }` 对象传入配置；`[packageName, options]` 是旧版 tuple 写法，V2 配置请使用上述对象形式。
-
-`baseURL` 必须包含实际使用的完整 API 前缀；插件只去掉末尾的 `/`，**不会补 `/v1`、截掉 path 或推测 rewrite 规则**：
-
-| 配置 | 请求模型目录 | Chat 请求 |
+| Configuration | Models request | Chat request |
 | --- | --- | --- |
 | `https://host/v1` | `https://host/v1/models` | `https://host/v1/chat/completions` |
 | `https://host/magpie/v1/` | `https://host/magpie/v1/models` | `https://host/magpie/v1/chat/completions` |
 | `https://host/custom-api` | `https://host/custom-api/models` | `https://host/custom-api/chat/completions` |
 
-Responses 和 Anthropic 请求同样在该前缀下使用 `responses`、`messages`。例如 NGINX 把 `/magpie/` 转发到远端网关根路径时，填写 `https://magpie.example.com/magpie/v1`；外部的 `/magpie/v1/models` 对应上游 `/v1/models`。如果把 `/custom-api/` rewrite 到远端网关 `/v1/`，则填写 `https://host/custom-api`。地址指向 **Magpie API 网关**（默认端口 3425），而不是 Web 管理界面（默认端口 3430）。支持 HTTP/HTTPS；不接受 URL 内的用户名、密码、查询参数或片段。
+Responses and Anthropic requests use `responses` and `messages` under the same prefix. The address must point to the **Magpie API gateway** (default port 3425), not the web management UI (default port 3430).
 
-模型发现、30 秒刷新和推理都使用同一个远端与 token。远程模式不读取本机 Magpie 地址或 Fast 配置，也不会自动启动本机网关、失败后回退到本机。首次发现失败会报错；后续刷新失败保留最近成功的目录。目录请求不跟随重定向，反代应直接处理所配置的地址。
+Remote discovery and inference use the same address and token. Remote mode does not read local Magpie gateway settings or local plugin Fast capabilities, does not auto-start a local gateway, and does not fall back to local after a failure. It still reads the local models.dev price cache described under [Cache behavior](#cache-behavior). Catalog requests use a 15-second timeout and reject redirects; the reverse proxy should serve the configured address directly.
 
-### 同时连接多个网关
+### `gateways`
 
-只添加一条插件配置，把原来各条配置的 `options` 放进 `gateways` 数组。`{}` 使用本机 Magpie；`remote`、`agentID`、`groups`、`order` 都可以按网关配置。
+To connect multiple gateways, add one plugin entry and put each gateway's options in the `gateways` array. `{}` means a local gateway.
 
 ```jsonc
 {
@@ -254,13 +251,22 @@ Responses 和 Anthropic 请求同样在该前缀下使用 `responses`、`message
 }
 ```
 
-模型按原有 provider ID 和 model ID 合并。不同模型都保留，同 ID 时后面的网关覆盖前面的定义；推理使用该模型来源网关的地址、token 和 Agent 标签。单个网关发现失败不影响其他网关，刷新失败保留它上次成功的目录。生图列表同样按原模型 ID 合并，指定模型时使用列表中对应的网关；省略模型时使用最后一项网关的默认生图模型。视频列表和 `video_gen` 同理。
+Rules:
 
-### Agent 标签与原生归属
+- `gateways` must be the only top-level option key and must be a non-empty array of objects.
+- Each gateway entry accepts `groups`, `order`, `remote`, and `agentID`.
+- Models are merged by internal provider ID (`magpie-…`) and picker model ID. Distinct models are kept; on collision, the later gateway's definition wins.
+- Inference uses the gateway that supplied the model.
+- If one gateway fails initial discovery, the plugin logs a warning and retries it on later refreshes while the other gateways still load.
+- Image and video model lists merge by original model ID. If a model ID exists in multiple gateways, the later gateway wins. Omitting `model` uses the last gateway's default model.
 
-`options.agentID` 是可选的请求标签，默认 `opencode`；支持 1–64 个小写字母、数字、`.`、`_`、`-`，且首位为字母或数字。它会用于模型发现、目录刷新、推理和生图请求的 `X-Magpie-Agent`，但**不会覆盖 OpenCode 的真实 User-Agent，也不是 UI 来源检测**。
+### `agentID`
 
-例如 [Yuri](https://useyuri.top) 通过 Magpie 的原生 Agent 连接获得网关 URL 和 key 后，可以把它们原样传入：
+`options.agentID` is an optional request label. The default is `opencode`; valid values match `^[a-z0-9][a-z0-9._-]{0,63}$`.
+
+It is sent as `X-Magpie-Agent` on catalog requests, model refresh, inference, image requests, and video requests. It does not override OpenCode's real `User-Agent`, generate an Agent-specific key, or act as UI source detection.
+
+If Yuri obtains a gateway URL and key from Magpie's native Agent connection, pass them through unchanged:
 
 ```jsonc
 {
@@ -277,133 +283,209 @@ Responses 和 Anthropic 请求同样在该前缀下使用 `responses`、`message
 }
 ```
 
-环境变量里的值必须是 Magpie 实际分配给该 Agent 连接的 key，而不是上游服务凭据。插件保留 `remote.token` 原值，不会按 `agentID` 生成、改写或替换它。本机网关优先通过分配的 Agent key 确定归属，单改 advisory header 不能把直接 OpenCode 请求变成 Yuri 请求。未配置 `remote` 时，本机连接仍保持原有默认行为，不会因为 `agentID` 变化而换 key。
+The environment value must be the key Magpie assigned to that Agent connection, not upstream credentials. The plugin preserves `remote.token` and does not generate or rewrite it from `agentID`. Without `remote`, local connections keep their default behavior and do not change keys based on `agentID`. The plugin does not scan Yuri state files or edit OpenCode configuration.
 
-本插件不自动扫描 Yuri 的状态文件，不改写 OpenCode 配置，也不猜测哪个 UI 使用了共享服务。CLI 若使用同一个 Provider/key，会共享这条连接的归属。早于 `opencode-magpie-plugin@0.6.0` 的固定安装不包含这项选项支持，需要包含本次改动的新构建；仅修改本仓库源码不会更新正在运行的安装。
+### Yuri group icons
 
-### 本机网关
+The `./gui-experimental` entry is a thin Yuri GUI wrapper that reads the same plugin `options` and registers an icon for each `magpie-<id>` provider through `yuri.provider-icon`. It reads `groups` from each gateway entry when `gateways` is used, otherwise from the top-level `groups`. If the same `id` appears more than once, the first encoded provider ID wins. Providers not listed in `groups` are unaffected.
 
-未配置 `remote` 时，地址优先级：
+Each group can include optional `icon` (dark theme) and `lightIcon` (light theme) values. If only `icon` is set, both themes share it. If neither is set, Yuri uses the built-in magpie icon with automatic light/dark coloring. Values are complete `<svg xmlns=…>` strings or base64 data URIs for PNG, WebP, or JPEG. Yuri enforces its own limits, including a 16 KiB SVG limit and restrictions on scripts, external references, and inline `style`.
 
-1. OpenCode 服务进程中的 `MAGPIE_ADDR`。
-2. `$XDG_CONFIG_HOME/magpie/settings.json` 的 `port`。
-3. 未指定 XDG 路径时，使用 `~/.config/magpie/settings.json` 的 `port`。
-4. 默认端口 `3425`。
+The server entry validates options and fails startup on invalid fields. `./gui-experimental` is a legacy CommonJS bundle; newer OpenCode Desktop versions may warn that legacy CommonJS bundles are no longer supported. OpenCode itself does not load this entry point.
 
-`MAGPIE_ADDR` 使用 Magpie 自身的监听地址格式，例如：
+### Local gateway
+
+When `remote` is not configured, the gateway address is resolved in this order:
+
+1. `MAGPIE_ADDR` in the OpenCode service process.
+2. `port` in `$XDG_CONFIG_HOME/magpie/settings.json`.
+3. `port` in `~/.config/magpie/settings.json` when no XDG config path is set.
+4. Default port `3425`.
+
+`MAGPIE_ADDR` uses Magpie's listen address format; a leading single `:` shorthand becomes `127.0.0.1:`, and a missing scheme defaults to `http://`. Only loopback hosts (`127.0.0.1`, `localhost`, `[::1]`) are accepted, and any path component is ignored. Wildcard listeners written as `0.0.0.0` or `[::]` are converted to loopback; a bare `::` is not accepted. The `settings.json` `port` value must be an integer from 1024 to 65535. Example:
 
 ```sh
 MAGPIE_ADDR=127.0.0.1:3426 opencode --standalone
 ```
 
-`0.0.0.0`、`::` 监听地址会转换为本机访问地址。`MAGPIE_ADDR` 只用于本机网关，远程服务器使用上面的 `options.remote`。共享服务模式下，在终端临时设置变量不一定会改变已经启动的 OpenCode 服务环境。
+In shared service mode, setting the variable in a terminal does not necessarily change an already running OpenCode service environment. When using the portable Magpie edition with a custom port, set `MAGPIE_ADDR` explicitly.
 
-网关不在线时，插件在 PATH、`~/.local/bin`、常见 Homebrew 路径以及 macOS 的 `Magpie.app` 中寻找可执行文件并把它拉起来。找到的是 `Magpie.app` 里的可执行文件时（安装器的软链会解析到真实路径），macOS 上优先启动 `magpie tray`——它同样提供网关，而且带窗口，路由页可以查看。app 非零退出或被信号终止后，才退回无窗口的 `magpie serve`。其他情况直接用 `serve`。Windows 通过 PATH / `~/.local/bin` 寻找 `magpie.exe`。如果无法找到，请安装 Magpie 或把它加入 OpenCode 服务的 PATH。
+If the gateway is not running, the plugin searches PATH, `~/.local/bin`, Homebrew paths, `/Applications/Magpie.app`, and `~/Applications/Magpie.app` (or `magpie.exe` on Windows) and starts it. On macOS, when the executable is inside `Magpie.app`, the plugin prefers `magpie tray`, which also serves the gateway and keeps the routing page available. It falls back to headless `magpie serve` only if the app exits abnormally; an app that is still starting or exited normally produces a "Magpie app gateway is not ready" error instead of starting a competing `serve` process. The `magpie serve` timeout error is used only after `serve` itself fails. Concurrent startups for the same base URL are deduplicated. Uninstalling the plugin does not stop a shared gateway that was already started. If the configured port is occupied by a non-Magpie service, startup fails with an error instead of sending model requests to it.
 
-启动后会等待网关就绪；app 明确异常退出时才降级到 `serve`。app 仍在启动或正常退出（可能已交给现有 app）时，超时会提示检查 app，不会另起 `serve` 抢占端口。请求前和目录刷新时也会检查网关。插件卸载不会关闭已启动的共享网关。若端口被其他服务占用，会报错而不是向其发送模型请求。
+## Provider names and model IDs
 
-便携版使用自定义端口时，请显式设置 `MAGPIE_ADDR`；插件不自动推断便携版的 data 目录。
+Model display names match Magpie, except spaces before context windows are removed (`Claude Opus 5.5 @ 1m` is shown as `Claude Opus 5.5 @1m`). The model ID sent to Magpie is unchanged. Picker model IDs may be transformed for routing groups, custom `groups` buckets, `-fast` variants, and nested remote providers as shown below.
 
-## 价格与费用统计
+Internal provider IDs use namespaces so they do not collide with another Cursor / WorkBuddy plugin:
 
-### 价格从哪里来
+| Display name in OpenCode | Internal provider ID | Example model reference | Model sent to Magpie |
+| --- | --- | --- | --- |
+| Cursor | `magpie-cursor` | `magpie-cursor/gpt-5.5` | `cursor/gpt-5.5` |
+| WorkBuddy | `magpie-workbuddy` | `magpie-workbuddy/claude-opus-4-6` | `workbuddy/claude-opus-4-6` |
+| Magpie Group | `magpie-group` | `magpie-group/auto` | `group/auto` |
+| Magpie Auto | `magpie-auto` | `magpie-auto/auto-glm-5.2` | `auto/glm-5.2` |
+| Group · Remote Magpie | `magpie-remote-magpie%2Fgroup` | `magpie-remote-magpie%2Fgroup/group/auto` | `remote-magpie/group/auto` |
+| Auto · Remote Magpie | `magpie-remote-magpie%2Fauto` | `magpie-remote-magpie%2Fauto/auto/glm-5.2` | `remote-magpie/auto/glm-5.2` |
 
-价格表完整内置于 [`src/model-pricing.ts`](src/model-pricing.ts)，包含模型别名、渠道后缀处理、版本回退与 provider 专属覆盖。它从原有共享价格模块迁移而来，之后随本项目版本独立维护；运行时不请求私有包、私有 registry 或其他仓库。
+Example models only show the format; the actual list depends on the current Magpie account and configuration. A custom provider ID maps to `magpie-` plus `encodeURIComponent(id)`, so `/` becomes `%2F` as in the remote examples.
 
-普通模型使用以下顺序：
+Nested remote sources are grouped by the inner service. For example, `remote-magpie/cursor/gpt-5.6-terra@272k` appears under **Cursor · Remote Magpie**. That row has provider ID `magpie-remote-magpie%2Fcursor`, picker model ID `cursor/gpt-5.6-terra@272k`, and the full original ID is sent to Magpie. Relays can have multiple layers: for `remote-magpie/vps-us/cursor/gpt-5.1`, the provider ID is `magpie-remote-magpie%2Fvps-us%2Fcursor`, the picker model ID is everything after the first `/` (`vps-us/cursor/gpt-5.1`), and the display name is **Cursor · VPS US · Remote Magpie**. Innermost hop naming prefers Magpie's leaf label when present; the examples assume no overriding leaf label.
 
-1. 内置价格表，优先应用已识别 provider 的专属覆盖。
-2. 内置表未覆盖时，使用 Magpie 返回的 `magpie_price`。
-3. 普通模型仍缺价时，查询 models.dev 本地缓存：优先同 provider 的精确 ID，再查已识别厂商（OpenAI、Anthropic、DeepSeek、Google、xAI、Meta）的精确 ID 或 `canonical_model_id`。不跨版本猜价、不采用其他转售商报价、不使用订阅 plan 目录的零价。
-4. 所有来源均没有价格时，模型仍然列出、仍然可选，只是不填 `cost`。空费用不是 0 元，OpenCode 不会把它当成免费；实际费用以 Magpie 或服务账单为准。**路由组**同样如此：Magpie 只在组内全部成员同价时才给组报价，而路由组每一轮的成员由路由决定，成本本来就是一个区间而不是单一数字。路由分组仍只用 Magpie 报价，不根据 `auto-*` 名称推断成员价格。
+A routing group such as `group/auto` routes across services and is not split by `owned_by` or by the first candidate service. Local `group/` and `auto/` belong to **Magpie Group** and **Magpie Auto**; nested remote `remote-magpie/group/` and `remote-magpie/auto/` appear as **Group · Remote Magpie** and **Auto · Remote Magpie**. Provider names for default routing groups contain Magpie only once. The original gateway ID is preserved for requests, and pricing uses only prices supplied by Magpie rather than guessing from members.
 
-models.dev 缓存写入 `$XDG_CACHE_HOME/opencode-magpie-plugin/models.json`（默认 `~/.cache/opencode-magpie-plugin/models.json`）。首次可只读复用 Magpie、OpenCode 的 `models.json`；下载只写插件自己的目录。每次模型刷新检查缓存，超过 24 小时后台更新，缺价时可提前到 6 小时；同进程下载去重且失败后至少间隔 6 小时重试。首次下载和更新不阻塞模型发现，成功后下一次 30 秒刷新采用新目录；离线保留旧缓存。下载源为 `https://models.dev/api.json`，仍然零运行时依赖，基础价和 context 阶梯价一并传给 OpenCode。
+The local default routing group provider IDs were split from `magpie-magpie` into `magpie-group` and `magpie-auto`. Existing selections need to be reselected, and `order` keys must use the new provider IDs. The new `auto/<model>` format defaults to `magpie-auto` with picker ID `auto-<model>` and request ID `auto/<model>`. The older `group/` format continues to default to `magpie-group`.
 
-### 0.8.0
+## Catalog and request behavior
 
-- 新增视频生成：插件注册 `magpie.video_list`（列出视频模型，多网关时按原模型 ID 合并）和 `magpie.video_gen`（经 Magpie `/v1/videos` 创建任务、轮询、下载 mp4，返回文件路径和 Markdown 链接），以及 skill `magpie-video-generate`。参数 `prompt`，可选 `model`（缺省用 Magpie 设置里的视频模型）、`seconds`、`size`、`image`、`reference_images`；遇到带 `Retry-After` 的 429/503 会等待后重试，最长等待 20 分钟，视频保存在系统临时目录的 `magpie-videos/` 下。
-- 新增 `./gui-experimental` 入口：在 Yuri 中为 `options.groups` 生成的 `magpie-<id>` provider 注册图标（`yuri.provider-icon`）。`groups` 里可选 `icon`、`lightIcon`；没写就用 Magpie 喜鹊标，并自动区分深浅色。
+### Discovery
 
-### 0.5.0
+Local mode first checks the gateway root path for `name: "magpie"`, then requests `/v1/models`. Remote mode requests `models` under the configured API base URL directly without probing the site root. Catalog requests include:
 
-- 本地默认路由组拆为 Magpie Group（`magpie-group`）与 Magpie Auto（`magpie-auto`）；旧 `magpie-magpie` 下的模型需重新选择，排序配置需更新 provider ID。
-- 远程嵌套路由组分别显示为 Group · Remote Magpie、Auto · Remote Magpie，provider 名称只出现一次 Magpie，并统一远程来源名的大小写。远程 provider ID、原始请求 ID、计价与 Fast 行为不变。
+- `Authorization: Bearer <token>`
+- `X-Magpie-Prices: 1`
+- `X-Magpie-Agent: <agentID or opencode>`
 
-### 0.4.2
+Catalog requests use a 15-second timeout and reject redirects.
 
-- 修正远端网关下路由组（`auto` / `group`）的 provider 显示名：不再显示为 "routing group"，改为 "Magpie"。
+Chat discovery ignores rows with any `kind` value and rows whose ID has no `/`. Within one provider, duplicate picker model IDs keep the first row. Image and video models use their own tools instead of the chat catalog.
 
-### 0.4.1
+When the gateway provides no context window or zero, the default context is 256,000 tokens. When maximum output is missing or zero, the default is 32,000 tokens. Missing or empty input/output modalities default to `text`.
 
-- 生图 skill 增加回退规则：某模型不可用（额度、积分、不支持的尺寸等）时不重试原模型，改用 `image_list` 中其他模型（优先换 provider），最多尝试三个模型。
+### Reasoning levels
 
-### 0.4.0
+Reasoning levels come from `reasoning_levels` (strings), or from `supported_reasoning_levels` (strings or `{ effort }` objects) when `reasoning_levels` is absent. A model with `reasoning: false` gets no reasoning variants even if levels are listed. Empty, duplicate, and `default` levels are omitted. An empty `reasoning_levels` array takes precedence over `supported_reasoning_levels`. Only levels actually declared by the gateway are exposed, and they can be selected in OpenCode's model variant controls or referenced as `provider/model#high`.
 
-- 新增生图能力：插件注册 `magpie.image_list`（列出 Magpie 可用的生图模型）和 `magpie.image_gen`（经 Magpie `/v1/images/generations` 出图，结果以 `![image](路径)` 返回），以及 skill `magpie-image-generate`。生图前由 Agent 加载该 skill。
-- 不传 `model` 时使用 Magpie 设置里选定的生图模型；图片保存在系统临时目录的 `magpie-images/` 下。
+Variant settings are emitted for OpenCode's runtime; the host encodes them for the selected protocol (for example reasoning effort for Chat/Responses, or Anthropic thinking/effort, with `none` disabling Anthropic thinking). Missing levels are not guessed from model names.
 
-### 0.3.0
+### Fast models
 
-- 新增 `options.remote.baseURL` 与 `options.remote.token`，支持远端 Magpie 网关及带路径前缀的反向代理。
-- API baseURL 保留完整路径，不自动追加 `/v1`；模型发现、刷新和三种原生推理协议共用远端配置与 Gateway Key。
-- 远程模式不启动本机 Magpie，也不读取本机插件 Fast 能力；刷新失败仍保留最近成功的目录。
+If the gateway reports `priority` in `service_tiers`, the plugin adds a `-fast` picker variant such as `composer-2.5-fast`, displayed as `Composer 2.5` / `Composer 2.5 Fast`. Selecting it keeps the original model ID sent to Magpie, preserves reasoning variants, and adds `service_tier: "priority"` to the request body. A model already listed by the gateway with a `-fast` ID is not extended again.
 
-### 0.2.0
+In local mode, the plugin also unions Fast capabilities from `plugin-providers.json` in the Magpie config directory (`fast: true` for Cursor or plugin `serviceTiers` containing `priority`). Remote mode uses only the remote catalog and does not read local plugin capabilities.
 
-- 目录呈现改为插件 options：路由组的分桶、显示名和排序写在 `opencode.jsonc`，升级不再冲掉使用者自己的摆法。默认为空，与之前的目录一致。网关、价格表和 Fast 计价不变。
+For non-routing-group models, Fast variants prefer explicitly registered Fast rates and context tiers from the built-in price table. Routing-group Fast variants use only Magpie pricing or unknown pricing. When no separate Fast rate exists, the base model's reference price is kept; it does not imply the actual Fast rate.
 
-### 0.1.9
+### Native endpoints
 
-- 缺价模型不再从选择器里拿掉：仍然列出、仍然可选，只是不填 `cost`。空费用不是 0 元，也不代表实际免费。
-- `muse-*` 在 Magpie 未报价时，回退到 models.dev 的 Meta 官方价，不采用转售商报价。Muse Wonder 1.0 为输入/输出/缓存读 `$4/$20/$0.20`，Muse Spark 1.3 为 `$1.25/$4.25/$0.15`。单位为美元/百万 token。这是 Meta 标价，不是 Cursor 账单价。
+OpenCode's built-in runtime is selected from `native_endpoints`:
 
-### 0.1.8
+| Magpie metadata | OpenCode runtime |
+| --- | --- |
+| Includes `/v1/messages` | `anthropic-compatible` |
+| Otherwise includes `/v1/responses` | `openai-compatible/responses` |
+| Otherwise | `openai-compatible` (Chat Completions) |
 
-- 修复上下文阶梯价丢失：保留内置表、models.dev 的 `tier.type=context` 与 Magpie 的 `above` 分档，交给 OpenCode 根据单次输入（含缓存）选择整单费率。
-- GPT-6 Astra 标准价为输入/输出/缓存读/缓存写 `$10/$50/$1/$12.5`，超过 272K 输入后为 `$20/$75/$2/$25`；Fast 两档均为标准价的两倍。单位为美元/百万 token。
-- 同步补齐 GPT-6 Sol、GPT-6 Luna、GPT-6.1 Sol 的 Standard/Fast 长上下文分档；GPT-6.1 Sol 独立使用 `$0.10` 缓存读取价，不再回退到旧 Sol 的 `$0.20`。依据 [OpenAI 官方价格表](https://developers.openai.com/api/docs/pricing)（2026-10-18）。
-- 自动派生 Fast 模型优先使用已登记的独立 Fast 价格；保留 provider 覆盖、未知价格及路由组原有策略。
+Messages, tool calls, and tool results are encoded by OpenCode's native runtime and relayed by Magpie. For requests whose origin and path fall under the selected gateway's API base URL, the plugin adds `X-Magpie-Session` and ensures the gateway is running; single-gateway mode also adds `X-Magpie-Agent`, while multi-gateway mode uses per-model provider headers.
 
-### 0.1.7
+When switching to the `openai` provider, tool call IDs longer than 64 characters in history are stably mapped to 48 characters, and matching tool result IDs are replaced with the same mapping. This applies to HTTP, WebSocket, and compressed requests without modifying persisted history, tool arguments, or output. See [tool call ID compatibility verification](https://github.com/dumbzombies/opencode-magpie-plugin/blob/main/docs/call-id-compatibility.md).
 
-- 根据模型声明的 Fast 能力自动派生 `-fast` 模型，使用原模型 ID 加 `service_tier: "priority"` 路由，并保留思考档位。
-- 兼容旧网关未透出的本地插件 Fast 元数据；已有同名模型优先，目录刷新同步增删。
-- 内置费率不变；派生 Fast 模型沿用原模型参考价，尚未接入独立 Fast 费率。
+### Refresh behavior
 
-### 0.1.6
+- The catalog refreshes every 30 seconds.
+- A successful refresh replaces the complete catalog; a failed refresh retains the most recent successful catalog.
+- With one gateway, an initial discovery failure raises an initialization error instead of inventing models.
+- With multiple gateways, a gateway that fails initial discovery is logged and retried on later refreshes while the other gateways load.
+- If the refreshed inventory is identical to the current inventory, no provider reload occurs and the last refresh timestamp is not updated.
+- A refresh requested while another refresh is running returns without starting a second refresh.
 
-- 无报价路由组保持可选并保留原名；OpenCode 对这些请求的费用估算仍为 0，不代表实际免费，实际费用请查看 Magpie 或服务账单。
-- macOS 找到 Magpie app 时优先启动带窗口的网关，解析安装器软链；仅在 app 异常退出时降级到 `serve`，避免慢启动或交接现有 app 时被无窗口进程抢占端口。
-- 内置费率不变，尚未接入按请求实际路由成员计费。
+## Runtime commands
 
-### 0.1.5
+The `./tui` entry registers the `/magpie` slash command and global palette command:
 
-新增 models.dev 缓存作为缺价兜底，不改动内置费率和 provider 覆盖。补充的价格来自 models.dev，对应目录更新后可能变化；以实际服务账单为准。
+| Usage | Behavior |
+| --- | --- |
+| `/magpie` or `/magpie status` | Show gateway count, refreshing state, last refresh time, total providers/models, and per-gateway type, baseURL, agentID, provider count, and model count |
+| `/magpie list` | List gateways, each provider as `display name (provider ID)`, and each model as `providerID/pickerModelID  display name` |
+| `/magpie gateways` | Show each gateway's type (`local` or `remote`), baseURL, and agentID |
+| `/magpie refresh` | Trigger an immediate catalog refresh and report the count of distinct gateway model IDs added or removed, provider count, model count, and last refresh time |
 
-Cursor 使用 `cursor` 覆盖，WorkBuddy 使用 `codebuddy` 覆盖；其他已识别服务按表中对应 provider 处理。Routing group 只用 Magpie 提供的价格，不按成员猜测。明确记录的零价格仍视为有效价格。
+Command parsing uses the first whitespace-separated argument, case-insensitively. An empty argument, `status`, or any unknown subcommand shows the status report.
 
-所有价格单位都是 **美元 / 百万 token**。OpenCode 用这些单价计算请求费用。普通计费的概念公式为：
+Refresh reports the number of distinct gateway model IDs added or removed across all gateways. Status totals sum per-gateway provider and model entries, so duplicate models across gateways count separately there. If a refresh fails, the error includes the full status report followed by `refresh failed: <reason>`. If the catalog is unchanged, no provider reload occurs and the last refresh timestamp stays at the previous successful change time. A refresh requested while another refresh is running returns immediately and reports the current state (with zero added/removed) without starting a second refresh.
+
+The TUI plugin (`magpie.providers.tui`) registers command id `magpie.providers.tui.magpie`, title `Magpie runtime`, group `Magpie`, palette entry, and slash command `{ name: "magpie", arguments: true }`. The server must load the `./tui` entry and register RPC (`ctx.rpc`). The RPC definition id is `magpie.providers`, method `run`, with input `{ "arg": string }` and output `{ "status": "ok" | "report" | "error", "message": string }`; the TUI maps `ok` to a success toast, `report` to an info toast, and `error` to an error toast. While the server plugin is still starting, the TUI makes up to 20 attempts at 250 ms intervals (about 5 seconds) before showing `Magpie command failed: <reason>`. The `./tui` entry and `/magpie` command require a build that includes the TUI export.
+
+## Image and video generation
+
+The plugin registers a `magpie` namespace in OpenCode's code mode and registers skills when the host exposes tool and skill APIs:
+
+| Capability | Tools | Skill | Save location |
+| --- | --- | --- | --- |
+| Image generation | `magpie.image_list`, `magpie.image_gen` | `magpie-image-generate` | Temp directory `magpie-images/` |
+| Video generation | `magpie.video_list`, `magpie.video_gen` | `magpie-video-generate` | Temp directory `magpie-videos/` |
+
+### Image generation
+
+- `magpie.image_list` requests `GET {baseURL}/models` with `Authorization: Bearer <token>`, `X-Magpie-Agent: <agentID>`, and `X-Magpie-Drawers: 1`, then filters rows where `kind === "image"`.
+- `magpie.image_gen` accepts `prompt` (required, non-empty), `model`, `size` (`16:9`, `9:16`, `1:1`, or `WIDTHxHEIGHT`), and `quality` (`low`, `medium`, `high`, or `auto`). Unknown keys are rejected.
+- Generation posts to `POST {baseURL}/images/generations` with `{ ...input, n: 1, response_format: "b64_json" }` and a 10-minute timeout.
+- The response prefers `b64_json`; if absent, the plugin downloads the returned image URL. The file extension is detected from magic bytes (png/jpg/webp/gif) with `.png` as fallback.
+- Images do not retry on 429/503; errors surface the Magpie error message or an HTTP status message.
+- On success, the tool returns `![image](path)` plus an optional `(model)` line. Paths with spaces or brackets are wrapped in angle brackets.
+- Image lists drop `remote-magpie/<id>` rows when the same gateway's list also contains `<id>`. This filtering is per gateway and does not deduplicate across gateways. In multi-gateway mode, failed gateways are skipped unless all gateways fail; an explicit unknown `model` throws, and omitting `model` uses the last gateway's default image model.
+
+### Video generation
+
+Video uses Magpie's OpenAI-style API under the configured base URL:
+
+- `GET {baseURL}/models?kind=video` lists video models.
+- `POST {baseURL}/videos` creates a job.
+- `GET {baseURL}/videos/{id}` polls a job.
+- `GET {baseURL}/videos/{id}/content` downloads the mp4.
+
+`magpie.video_gen` accepts `prompt` (required), `model`, `seconds` (string or integer; sent as a string), `size` (`16:9`, `9:16`, or `WIDTHxHEIGHT`), `image` (first-frame image), and `reference_images` (array of reference images). Unknown keys are rejected. Images can be http(s) URLs or base64 data URIs.
+
+Video requests send `Authorization: Bearer <token>` and `X-Magpie-Agent: <agentID>`. Polling defaults to every 3 seconds. Terminal failure states are `failed`, `cancelled`, `canceled`, and `expired`; completion states are `completed` and `succeeded`.
+
+For 429/503 responses, the plugin waits and retries when `Retry-After` is present, accepting either seconds or an HTTP date. Each wait is capped at 60 seconds, and each create, poll, and download request retries up to 8 times. Without `Retry-After`, Magpie's error message is surfaced, or a generic HTTP status message if none is available. The whole task has a 20-minute deadline; on timeout the message includes the task ID when the job had already been created. On success, the tool returns the file path, a `[video](path)` link, and an optional `(model)` line.
+
+Video lists use the same multi-gateway merging, per-gateway remote-duplicate suppression, and last-gateway default behavior as image lists.
+
+## Pricing and cost tracking
+
+### Price resolution order
+
+The complete price table is built into [`src/model-pricing.ts`](https://github.com/dumbzombies/opencode-magpie-plugin/blob/main/src/model-pricing.ts), including model aliases, channel suffixes, version fallbacks, and provider-specific overrides.
+
+Ordinary models use this order:
+
+1. The built-in price table, with provider-specific overrides for recognized providers.
+2. When the built-in table has no entry, `magpie_price` returned by Magpie.
+3. When still unpriced, the local models.dev cache: prefer an exact ID for the same provider or a matching `canonical_model_id`, then an exact ID or `canonical_model_id` for recognized vendors (OpenAI, Anthropic, DeepSeek, Google, xAI, Meta). The plugin does not guess across versions, use reseller quotes, or treat subscription-plan zero prices as free.
+4. When no source has a price, the model remains listed and selectable without `cost`. An empty cost is not $0.
+
+Routing groups use only Magpie quotes and never infer member prices from `auto-*` names. A routing group may switch members between requests, so its displayed price is not guaranteed to equal any single member's price.
+
+### Cache behavior
+
+The models.dev cache is stored at `$XDG_CACHE_HOME/opencode-magpie-plugin/models.json` (default `~/.cache/opencode-magpie-plugin/models.json`). On first use the plugin may read Magpie's and OpenCode's `models.json` files read-only; downloads write only to the plugin's own cache directory. Each model refresh checks the cache, refreshing in the background after 24 hours, or as early as 6 hours when prices are missing on a subsequent refresh. Downloads are deduplicated within the same process and retry after at least 6 hours following a failure. Initial downloads and updates do not block discovery; the next 30-second refresh picks up the new catalog. Offline mode keeps the old cache.
+
+The download source is `https://models.dev/api.json`. Base and context-tier prices are passed through to OpenCode. The package has zero runtime dependencies.
+
+### Cost formula
+
+The conceptual formula for ordinary billing is:
 
 ```text
-费用 = (非缓存输入 × input + (可见输出 + 推理) × output
-      + 缓存读取 × cache.read + 缓存写入 × cache.write) / 1,000,000
+cost = (uncached input × input + (visible output + reasoning) × output
+      + cache read × cache.read + cache write × cache.write) / 1,000,000
 ```
 
-缓存部分不能再次算入非缓存输入。不同协议的 token 字段由宿主 runtime 归一化；插件不重写 token 来凑费用。继承的价格记录缺少缓存单价时，当前映射将该项设为 0。
+Cache portions must not be counted again as uncached input. Token fields are normalized by the host runtime; the plugin does not rewrite token counts to make costs match. When an inherited price record lacks a cache unit price, that term maps to 0.
 
-### 准确性边界
+### Accuracy boundaries
 
-- 表中同时存在官方参考价、服务专属估算价和版本回退，**不是所有模型的实时账单价**。
-- Magpie 用户自定义价格不会覆盖已命中的内置价格表。
-- Routing group 可能动态切换成员，目录价格不保证等于实际被选成员的价格。
-- Cursor 等服务的 `usage.magpie_deferred` 是迟到用量，Magpie 会补记到账本；OpenCode 原生 runtime 不会因此修改历史费用。
-- 当前价格映射仍不支持 Magpie 独立的一小时缓存写入价。
+- The table mixes official reference prices, service-specific estimates, and version fallbacks. It is **not real-time billing data for every model**.
+- Magpie custom user prices do not override entries already matched in the built-in table.
+- Routing group members can change dynamically, so catalog prices may differ from the selected member's price.
+- `usage.magpie_deferred` for Cursor and similar services is late usage that Magpie records later; OpenCode's native runtime does not retroactively change historical costs.
+- Separate one-hour cache-write pricing from Magpie is not currently supported.
 
-因此，OpenCode 费用适合观察 token 成本，**不能承诺与 Magpie 或订阅服务最终账单完全一致**。
+OpenCode cost estimates are suitable for observing token cost but **cannot be guaranteed to exactly match final Magpie or subscription service bills**.
 
-### 查看或复用价格表
+### Pricing subpath
 
-包提供公开的 `pricing` 子路径：
+The package exposes `opencode-magpie-plugin/pricing`:
 
 ```js
 import { getModelPricing, resolveModelPricingKey } from 'opencode-magpie-plugin/pricing';
@@ -412,53 +494,87 @@ console.log(resolveModelPricingKey('claude-opus-4-6'));
 console.log(getModelPricing('claude-opus-4-6', 'cursor'));
 ```
 
-`getModelPricing()` 对未知模型返回 `undefined`，不会自动填零；调用方获得的是副本，不会修改全局价格表。
+`getModelPricing()` returns `undefined` for unknown models instead of filling in zero, and callers receive a copy rather than mutable access to the global table. The subpath also exports `getRequiredModelPricing()` and `getAllModelPricings()`.
 
-## 本地开发 / file 模式
+## Package entry points
+
+| Export | Target | Purpose |
+| --- | --- | --- |
+| `.` | `dist/index.mjs` + `dist/index.d.mts` | Server plugin (`setupPlugin`, default plugin definition) |
+| `./server` | `dist/index.mjs` + `dist/index.d.mts` | Alias of `.` |
+| `./tui` | `dist/tui.mjs` + `dist/tui.d.mts` | TUI plugin that registers `/magpie` |
+| `./pricing` | `dist/model-pricing.mjs` + `dist/model-pricing.d.mts` | Pricing helpers and table access |
+| `./gui-experimental` | `dist/gui-experimental.cjs` | Legacy CommonJS Yuri GUI wrapper for provider icons |
+
+The build also emits an internal content-hashed shared chunk used by the server and TUI bundles. The published npm package contains `dist/`, `icon.svg`, `LICENSE`, `package.json`, and the README (included automatically by npm); `src/`, `tests/`, and `docs/` are not published.
+
+## Local development
 
 ```sh
-git clone https://github.com/yee94/yuri-plugins.git
-cd yuri-plugins
-corepack enable
+git clone https://github.com/dumbzombies/opencode-magpie-plugin.git
+cd opencode-magpie-plugin
 pnpm install
-pnpm check
+pnpm build
 ```
 
-把配置中的 npm 包替换为构建目录的 URL：
+Useful scripts:
+
+- `pnpm type-check` — run TypeScript checks.
+- `pnpm build` — compile `dist/`.
+- `pnpm test` — run Vitest (requires Vitest in the environment).
+- `pnpm lint` — run Biome checks (requires Biome in the environment).
+- `pnpm check` — type-check, lint, test, build, and syntax-check `dist/gui-experimental.cjs`.
+
+To use a local build, point the `plugins` array at the absolute directory:
 
 ```jsonc
 {
-  "plugins": ["file:///absolute/path/yuri-plugins/packages/opencode-magpie-plugin/dist"]
+  "plugins": ["file:///absolute/path/opencode-magpie-plugin/dist"]
 }
 ```
 
-**必须指向 `dist` 目录，不是 `dist/index.mjs` 文件，也不是仓库根目录。** V2 本地目录加载器寻找目录内的 `server` / `index` 入口；直接填写文件路径会被忽略并记录 `configured plugin path must be a directory`。
+The repository root directory (`file:///absolute/path/opencode-magpie-plugin`) also resolves through `package.json` exports in current OpenCode V2 builds. The target must be a directory; a direct file path such as `dist/index.mjs` is rejected with `configured plugin path must be a directory`. `opencode plugin add` accepts npm or Git specifiers, so file mode requires manual configuration.
 
-修改源码后在仓库根目录执行 `pnpm --filter opencode-magpie-plugin build`，再重新加载 OpenCode 服务。
+After modifying source, run `pnpm build`, then restart the OpenCode service:
 
-## 排查
+```sh
+opencode service restart
+```
 
-### 为什么 Magpie 路由图显示 `magpie`，不是 OpenCode？
+## Security
 
-路由图读取的是调用方连接信息，不是提示词。Magpie 的来源识别取决于 Agent 专用 Gateway Key、`User-Agent` 和转发元数据；经过另一层 Magpie 时，接收端可能识别为 `magpie`。中间件的 `ctx.agent` 与记录的原始转发来源也可能不同。
+- Treat Magpie Gateway Keys as secrets. Prefer `{env:VAR}` references over literal tokens in checked-in configuration.
+- Restrict permissions on global OpenCode configuration files that contain literal tokens.
+- The plugin does not copy upstream service tokens; Magpie manages account and service credentials.
+- Remote endpoints must use `http://` or `https://` and cannot include embedded credentials, query parameters, or fragments.
+- `options.agentID` is an attribution label, not an authentication mechanism; it does not override the real `User-Agent` or generate credentials.
+- The package has no runtime dependencies, reducing the supply-chain surface.
 
-本插件的 `options.agentID` 只设置 `X-Magpie-Agent`，不会修改真实 `User-Agent` 或生成 Agent 专用 Key，也不能无条件覆盖直接调用方身份。应检查正在使用的连接和转发标签，不能通过修改提示词来给路由图改名。详见 [Agent 标签与原生归属](#agent-标签与原生归属)。
+## Troubleshooting
 
-### 其他问题
+### Why does the Magpie routing graph show `magpie` instead of OpenCode?
 
-| 现象 | 检查项 |
+The routing graph reads caller connection information, not prompts. Magpie's source identification depends on the Agent-specific Gateway Key, `User-Agent`, and forwarding metadata; requests passing through another Magpie layer may be identified as `magpie`. Middleware `ctx.agent` and recorded original forwarding source can also differ.
+
+`options.agentID` only sets `X-Magpie-Agent`. It does not modify the real `User-Agent`, generate an Agent-specific key, or unconditionally override direct caller identity. Check the connection and forwarding labels in use; do not edit prompts to rename the routing graph. See [`agentID`](#agentid).
+
+### Other issues
+
+| Symptom | Check |
 | --- | --- |
-| `/plugins` 没有 `magpie.providers` | 全局配置是否被当前服务读取；file 模式是否填写 `dist` 目录并已构建；查看 OpenCode 日志 |
-| 提示未安装 Magpie | 安装 [Magpie](https://usemagpie.ai/zh/)，确认服务进程 PATH 可以找到它 |
-| 启动超时 | 手动执行 `magpie serve` 查看错误，检查监听端口 |
-| 插件已加载但没有模型 | 在 Magpie 登录并启用服务，检查 `/v1/models` 是否有模型；缺价不再隐藏模型 |
-| 添加模型后没出现 | 等待下一个 30 秒刷新周期；初次初始化失败则重载 OpenCode |
-| 改了 options 但分组没变 | 重启 OpenCode 服务；reload 不一定重新执行 setup |
-| profile 报 Model unavailable | id 是否和 `groups` 一致（去前缀后的 id）；该组是否已在 Magpie 里删掉 |
-| 原有 Cursor 与新 Cursor 同时出现 | 两个插件可同时存在；Magpie 的内部 ID 是 `magpie-cursor` |
-| 费用和实际账单不同 | 查看上面的价格优先级、迟到用量和阶梯价格边界 |
+| `/plugins` has no `magpie.providers` | Confirm the current service reads the global config; in file mode confirm the path is a directory and `dist/` is built; check OpenCode logs |
+| `/magpie` is missing | Confirm the `./tui` plugin entry is loaded and the server plugin registered RPC; restart the service |
+| Startup reports `未安装 Magpie` (Magpie is not installed) | Install [Magpie](https://usemagpie.ai/) and confirm the OpenCode service PATH can find it |
+| Startup timeout | Run `magpie serve` manually to inspect errors and check the listening port |
+| Plugin loaded but no models | Log in to Magpie, enable services, and check `/v1/models`; missing prices no longer hide models |
+| Added models do not appear | Wait for the next 30-second refresh; if initial discovery failed, restart OpenCode |
+| Changed options but grouping did not change | Restart the OpenCode service; reload does not necessarily re-run `setup` |
+| Profile reports `Model unavailable` | Check that the ID matches `groups` after prefix removal and that the group still exists in Magpie |
+| Original Cursor and new Cursor both appear | Both plugins can coexist; Magpie's internal ID is `magpie-cursor` |
+| Cost differs from actual billing | Review the pricing order, late usage, and tiered pricing boundaries above |
+| Legacy CommonJS warning | The `./gui-experimental` entry is a legacy CommonJS bundle used by Yuri; newer OpenCode Desktop versions may warn about it |
 
-本机目录检查（不会调用模型）：
+Local catalog check (does not call a model):
 
 ```sh
 curl http://127.0.0.1:3425/
@@ -466,26 +582,36 @@ curl -H 'Authorization: Bearer magpie' -H 'X-Magpie-Prices: 1' \
   http://127.0.0.1:3425/v1/models
 ```
 
-这里的 `magpie` 是本机网关占位 key，不是上游账号 token。
+The default port is 3425; use the port from Magpie settings if it was changed. Here `magpie` is the local gateway placeholder key, not an upstream account token.
 
-## 测试与发布
+## Testing and release
 
-```sh
-pnpm --filter opencode-magpie-plugin check
-pnpm --dir packages/opencode-magpie-plugin pack
-```
+Tests cover catalog grouping and replacement, configuration presentation and validation, wire model IDs, protocol metadata, price normalization and overrides, unknown prices, reasoning levels, session headers, gateway identity checks, auto-start and concurrency deduplication, not-installed hints, image/video tools, TUI/RPC behavior, refresh failures, and cleanup. Tests do not consume real service quota.
 
-维护者推送 `opencode-magpie-plugin@v<本包版本>` 标签即可只发布本包，发布流程见[仓库根 README](../../README.md)。
+Publishing is gated by `prepublishOnly: pnpm check`. Only the package contents described in [Package entry points](#package-entry-points) are published, and there are no runtime dependencies. When changing the price table, update the corresponding tests and describe the price sources and changes in release notes.
 
-测试覆盖目录分组与替换、options 呈现（分桶、排序、非法配置）、wire model ID、协议元数据、价格归一化与覆盖、未知价格、会话头、网关身份检查、自动启动与并发去重、未安装提示、刷新失败和清理。测试不消耗真实服务额度。
+## Changelog
 
-只发布 `dist`、README 和许可证，**没有 runtime dependencies**。价格表变更时应更新相应测试，并在 release 说明价格来源与变化。
+See [CHANGELOG.md](https://github.com/dumbzombies/opencode-magpie-plugin/blob/main/CHANGELOG.md) for version history.
 
-## 相关项目与许可证
+## Contributing
 
-插件图标沿用 [Magpie 官网的小尺寸喜鹊 SVG](https://usemagpie.ai/img/magpie-small.svg)。源文件为 [`icon.svg`](icon.svg)，`package.json` 的 `icon` 内嵌同一图形，不依赖远程图片。
+1. Open an issue or fork the repository at [dumbzombies/opencode-magpie-plugin](https://github.com/dumbzombies/opencode-magpie-plugin).
+2. Create a focused branch for the change.
+3. Follow the development and verification steps in [Local development](#local-development).
+4. Open a pull request describing the behavior change and the checks run.
 
-- [Magpie](https://usemagpie.ai/)：账号、网关、路由和上游转接。
-- [OpenCode V2 plugins](https://opencode.ai/v2/docs/build/plugins)：插件生命周期与动态 provider API。
+Never include Gateway Keys, tokens, or other credentials in issues, logs, or pull requests.
 
-这是独立集成项目，不是 Magpie 或 OpenCode 官方插件。插件代码采用 [MIT](LICENSE)；Magpie 与各上游服务遵循各自的许可证和服务条款。
+## Support
+
+Report bugs and feature requests at [GitHub Issues](https://github.com/dumbzombies/opencode-magpie-plugin/issues). Include the plugin version, OpenCode version, Node.js version, operating system, and redacted logs or configuration.
+
+## Related projects and license
+
+The plugin icon reuses [Magpie's small magpie SVG](https://usemagpie.ai/img/magpie-small.svg). The source file is [`icon.svg`](icon.svg), and `package.json` embeds the same graphic without relying on remote images.
+
+- [Magpie](https://usemagpie.ai/): accounts, gateway, routing, and upstream relay.
+- [OpenCode V2 plugins](https://opencode.ai/v2/docs/build/plugins): plugin lifecycle and dynamic provider API.
+
+This is an independent integration project, not an official Magpie or OpenCode plugin. Plugin code is licensed under [MIT](LICENSE); Magpie and upstream services follow their own licenses and terms of service.

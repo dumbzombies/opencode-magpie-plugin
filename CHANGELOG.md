@@ -9,6 +9,7 @@ All notable changes to `opencode-magpie-plugin`. Releases without available note
 - Removed the legacy server `magpie` command; `/magpie` is provided by the `./tui` entry.
 - Registered RPC before gateway discovery so early `/magpie` calls do not fail, and surfaced refresh failures in command output.
 - Shortened the TUI command description to `Magpie config [refresh|status|list|gateways]`.
+- Removed the legacy `./gui-experimental` CommonJS entry point and Yuri provider icon support. The `icon` and `lightIcon` fields are no longer accepted in `groups` configuration. OpenCode Desktop users will no longer see the legacy CommonJS bundle warning.
 
 ## 0.8.0
 

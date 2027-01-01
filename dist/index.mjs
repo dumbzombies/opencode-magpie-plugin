@@ -357,8 +357,7 @@ const parseGroups = (value) => {
 	return value.map((entry, index) => {
 		const path = `options.groups[${index}]`;
 		if (!isRecord(entry)) throw invalidOptions(path, "必须是对象");
-		for (const key of Object.keys(entry)) if (key !== "prefix" && key !== "id" && key !== "name" && key !== "icon" && key !== "lightIcon") throw invalidOptions(`${path}.${key}`, "不是已知字段");
-		for (const key of ["icon", "lightIcon"]) if (entry[key] !== void 0) requiredString(entry[key], `${path}.${key}`);
+		for (const key of Object.keys(entry)) if (key !== "prefix" && key !== "id" && key !== "name") throw invalidOptions(`${path}.${key}`, "不是已知字段");
 		return {
 			prefix: requiredString(entry.prefix, `${path}.prefix`),
 			id: requiredString(entry.id, `${path}.id`),

@@ -56,7 +56,7 @@ This is an integration plugin, not a replacement for Magpie. Inference requests 
 
 ## Requirements
 
-1. **OpenCode V2** with support for `setup()`, `provider.transform`, and the native provider runtime. V1 is not supported. The host supplies the optional peer dependency `@opencode/plugin` `^2.3.2`. The `./tui` entry uses `@opencode/plugin/tui`; the experimental `./gui-experimental` entry targets Yuri's `@opencode/plugin/gui` runtime, which is not part of `@opencode/plugin@2.7.0`.
+1. **OpenCode V2** with support for `setup()`, `provider.transform`, and the native provider runtime. V1 is not supported. The host supplies the optional peer dependency `@opencode/plugin` `^2.3.2`. The `./tui` entry uses `@opencode/plugin/tui`.
 2. **Node.js 22 or newer** (`engines.node >= 22`).
 3. **Magpie** installed from the [Magpie website](https://usemagpie.ai/) and logged in to the services you need, with the required models enabled. When using a remote gateway, Magpie does not need to be installed locally.
 4. The gateway must be reachable from the OpenCode service process. The local default is `http://127.0.0.1:3425`; see [Configuration](#configuration) for remote gateways.
@@ -157,8 +157,6 @@ Each group entry supports:
 | `prefix` | yes | Non-empty prefix to match after `group/` or `auto-` |
 | `id` | yes | Non-empty bucket ID; provider ID is `magpie-` plus `encodeURIComponent(id)` |
 | `name` | yes | Non-empty provider display name |
-| `icon` | no | Non-empty dark-theme icon string for the Yuri GUI entry |
-| `lightIcon` | no | Non-empty light-theme icon string for the Yuri GUI entry |
 
 Matching rules:
 
@@ -284,14 +282,6 @@ If Yuri obtains a gateway URL and key from Magpie's native Agent connection, pas
 ```
 
 The environment value must be the key Magpie assigned to that Agent connection, not upstream credentials. The plugin preserves `remote.token` and does not generate or rewrite it from `agentID`. Without `remote`, local connections keep their default behavior and do not change keys based on `agentID`. The plugin does not scan Yuri state files or edit OpenCode configuration.
-
-### Yuri group icons
-
-The `./gui-experimental` entry is a thin Yuri GUI wrapper that reads the same plugin `options` and registers an icon for each `magpie-<id>` provider through `yuri.provider-icon`. It reads `groups` from each gateway entry when `gateways` is used, otherwise from the top-level `groups`. If the same `id` appears more than once, the first encoded provider ID wins. Providers not listed in `groups` are unaffected.
-
-Each group can include optional `icon` (dark theme) and `lightIcon` (light theme) values. If only `icon` is set, both themes share it. If neither is set, Yuri uses the built-in magpie icon with automatic light/dark coloring. Values are complete `<svg xmlns=…>` strings or base64 data URIs for PNG, WebP, or JPEG. Yuri enforces its own limits, including a 16 KiB SVG limit and restrictions on scripts, external references, and inline `style`.
-
-The server entry validates options and fails startup on invalid fields. `./gui-experimental` is a legacy CommonJS bundle; newer OpenCode Desktop versions may warn that legacy CommonJS bundles are no longer supported. OpenCode itself does not load this entry point.
 
 ### Local gateway
 
@@ -504,7 +494,6 @@ console.log(getModelPricing('claude-opus-4-6', 'cursor'));
 | `./server` | `dist/index.mjs` + `dist/index.d.mts` | Alias of `.` |
 | `./tui` | `dist/tui.mjs` + `dist/tui.d.mts` | TUI plugin that registers `/magpie` |
 | `./pricing` | `dist/model-pricing.mjs` + `dist/model-pricing.d.mts` | Pricing helpers and table access |
-| `./gui-experimental` | `dist/gui-experimental.cjs` | Legacy CommonJS Yuri GUI wrapper for provider icons |
 
 The build also emits an internal content-hashed shared chunk used by the server and TUI bundles. The published npm package contains `dist/`, `icon.svg`, `LICENSE`, `package.json`, and the README (included automatically by npm); `src/`, `tests/`, and `docs/` are not published.
 
@@ -523,7 +512,7 @@ Useful scripts:
 - `pnpm build` — compile `dist/`.
 - `pnpm test` — run Vitest (requires Vitest in the environment).
 - `pnpm lint` — run Biome checks (requires Biome in the environment).
-- `pnpm check` — type-check, lint, test, build, and syntax-check `dist/gui-experimental.cjs`.
+- `pnpm check` — type-check, lint, test, and build.
 
 To use a local build, point the `plugins` array at the absolute directory:
 
@@ -572,7 +561,6 @@ The routing graph reads caller connection information, not prompts. Magpie's sou
 | Profile reports `Model unavailable` | Check that the ID matches `groups` after prefix removal and that the group still exists in Magpie |
 | Original Cursor and new Cursor both appear | Both plugins can coexist; Magpie's internal ID is `magpie-cursor` |
 | Cost differs from actual billing | Review the pricing order, late usage, and tiered pricing boundaries above |
-| Legacy CommonJS warning | The `./gui-experimental` entry is a legacy CommonJS bundle used by Yuri; newer OpenCode Desktop versions may warn about it |
 
 Local catalog check (does not call a model):
 

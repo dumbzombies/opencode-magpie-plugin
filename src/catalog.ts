@@ -195,15 +195,9 @@ const parseGroups = (value: unknown): GroupBucket[] => {
       if (
         key !== 'prefix' &&
         key !== 'id' &&
-        key !== 'name' &&
-        key !== 'icon' &&
-        key !== 'lightIcon'
+        key !== 'name'
       )
         throw invalidOptions(`${path}.${key}`, '不是已知字段');
-    }
-    // Icons only matter to the Yuri GUI half; here they are checked so a typo fails at startup.
-    for (const key of ['icon', 'lightIcon'] as const) {
-      if (entry[key] !== undefined) requiredString(entry[key], `${path}.${key}`);
     }
     return {
       prefix: requiredString(entry.prefix, `${path}.prefix`),

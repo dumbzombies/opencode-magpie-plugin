@@ -1,6 +1,7 @@
 import type { GatewayConnection } from './gateway.js';
 import type { Inventory } from './catalog.js';
 import type { CommandEditor, CommandInvocation, SessionPromptInput } from './opencode.js';
+import type { MagpieRpcResult } from './rpc.js';
 
 export type MagpieGatewayState = {
   readonly connection: GatewayConnection;
@@ -99,6 +100,30 @@ const wrapReport = (report: string, userText: string): string => {
     : `${WRAP_PREFIX}\n\n${block}`;
 };
 
+export const runMagpieAction = async (
+  state: MagpieRuntimeState,
+  rawArg: string,
+): Promise<MagpieRpcResult> => {
+  const arg = rawArg.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  if (arg === 'list') return { status: 'report', message: formatList(state) };
+  if (arg === 'gateways') return { status: 'report', message: formatGateways(state) };
+  if (arg === 'refresh') {
+    let report = formatStatus(state);
+    try {
+      await state.refreshNow();
+      report = formatStatus(state);
+      return { status: 'ok', message: report };
+    } catch (error) {
+      return {
+        status: 'error',
+        message: `${report}\n\nrefresh failed: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+  }
+  // status or unknown → status
+  return { status: 'report', message: formatStatus(state) };
+};
+
 export const registerMagpieCommands = (
   editor: CommandEditor,
   state: MagpieRuntimeState,
@@ -118,28 +143,8 @@ export const registerMagpieCommands = (
     description:
       'Magpie plugin runtime: /magpie [status|list|refresh|gateways]. No arg or unknown → status.',
     execute: async (inv) => {
-      const arg = (inv.prompt.text ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
-      if (arg === 'list') {
-        await submit(inv, formatList(state));
-        return;
-      }
-      if (arg === 'gateways') {
-        await submit(inv, formatGateways(state));
-        return;
-      }
-      if (arg === 'refresh') {
-        let report = formatStatus(state);
-        try {
-          await state.refreshNow();
-          report = formatStatus(state);
-        } catch (error) {
-          report = `${report}\n\nrefresh failed: ${error instanceof Error ? error.message : String(error)}`;
-        }
-        await submit(inv, report);
-        return;
-      }
-      // status or unknown → status
-      await submit(inv, formatStatus(state));
+      const result = await runMagpieAction(state, inv.prompt.text ?? '');
+      await submit(inv, result.message);
     },
   });
 };

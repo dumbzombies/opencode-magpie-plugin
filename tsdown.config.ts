@@ -2,7 +2,7 @@ import { defineConfig } from 'tsdown';
 
 export default defineConfig([
   {
-    entry: ['src/index.ts', 'src/model-pricing.ts'],
+    entry: ['src/index.ts', 'src/model-pricing.ts', 'src/tui.ts'],
     format: ['esm'],
     clean: true,
     dts: true,

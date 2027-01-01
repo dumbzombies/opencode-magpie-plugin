@@ -17,6 +17,11 @@
       "import": "./dist/index.mjs",
       "default": "./dist/index.mjs"
     },
+    "./tui": {
+      "types": "./dist/tui.d.mts",
+      "import": "./dist/tui.mjs",
+      "default": "./dist/tui.mjs"
+    },
     "./pricing": {
       "types": "./dist/model-pricing.d.mts",
       "import": "./dist/model-pricing.mjs",
@@ -41,6 +46,14 @@
     "check": "pnpm type-check && pnpm lint && pnpm test && pnpm build && node --check dist/gui-experimental.cjs",
     "prepublishOnly": "pnpm check"
   },
+  "peerDependencies": {
+    "@opencode/plugin": "^2.3.2"
+  },
+  "peerDependenciesMeta": {
+    "@opencode/plugin": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@opencode/plugin": "^2.3.2",
     "@types/node": "^22.0.0",
@@ -54,13 +67,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yee94/yuri-plugins.git",
-    "directory": "packages/opencode-magpie-plugin"
+    "url": "git+https://github.com/dumbzombies/opencode-magpie-plugin.git"
   },
   "bugs": {
-    "url": "https://github.com/yee94/yuri-plugins/issues"
+    "url": "https://github.com/dumbzombies/opencode-magpie-plugin/issues"
   },
-  "homepage": "https://github.com/yee94/yuri-plugins/tree/main/packages/opencode-magpie-plugin#readme",
+  "homepage": "https://github.com/dumbzombies/opencode-magpie-plugin#readme",
   "author": "yee94",
   "keywords": [
     "opencode",

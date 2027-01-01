@@ -11,11 +11,13 @@ import { loadCatalogCache } from './catalog-cache.js';
 import { loadFastModelIDs } from './fast-models.js';
 import { fetchModels, resolveConnection } from './gateway.js';
 import { createTrackedSetup, type Plugin2, reloadProviderCatalog } from './opencode.js';
-import { registerMagpieCommands } from './commands.js';
+import { registerMagpieCommands, runMagpieAction, type MagpieRuntimeState } from './commands.js';
+import { SERVER_ID } from './ids.js';
+import { rpcDefinition } from './rpc.js';
 import { registerMagpieSkills, registerMagpieTools } from './tools.js';
 
 const plugin: Plugin2 = {
-  id: 'magpie.providers',
+  id: SERVER_ID,
   setup: (ctx) => setupPlugin(ctx),
 };
 
@@ -181,14 +183,26 @@ export const setupPlugin: Plugin2['setup'] = async (ctx) => {
   }, 30_000);
   timer.unref();
 
+  const state: MagpieRuntimeState = {
+    gateways: gateways.map(({ connection, apiURL }) => ({ connection, apiURL })),
+    getInventories: () => inventories,
+    getLastRefresh: () => lastRefresh,
+    isRefreshing: () => refreshing,
+    refreshNow: refresh,
+  };
+
+  if (ctx.rpc) {
+    await track(
+      ctx.rpc.register(rpcDefinition, {
+        run: async (input) => {
+          const arg = (input as { arg?: unknown } | undefined)?.arg;
+          return await runMagpieAction(state, typeof arg === 'string' ? arg : '');
+        },
+      }),
+    );
+  }
+
   if (ctx.command && ctx.session.prompt) {
-    const state = {
-      gateways: gateways.map(({ connection, apiURL }) => ({ connection, apiURL })),
-      getInventories: () => inventories,
-      getLastRefresh: () => lastRefresh,
-      isRefreshing: () => refreshing,
-      refreshNow: refresh,
-    };
     await track(
       ctx.command.transform((editor) =>
         registerMagpieCommands(editor, state, (input) => ctx.session.prompt!(input)),

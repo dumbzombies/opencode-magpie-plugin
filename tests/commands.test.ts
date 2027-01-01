@@ -6,6 +6,7 @@ import {
   formatList,
   formatStatus,
   registerMagpieCommands,
+  runMagpieAction,
   type MagpieRuntimeState,
 } from '../src/commands.js';
 import type { CommandDefinition, CommandEditor, CommandInvocation, SessionPromptInput } from '../src/opencode.js';
@@ -186,5 +187,47 @@ describe('registerMagpieCommands', () => {
     const h = harness(state());
     await h.def.execute(inv('list   why so few?'));
     expect(h.captured()?.text).toContain('why so few?');
+  });
+});
+
+describe('runMagpieAction', () => {
+  it('status returns a report', async () => {
+    const result = await runMagpieAction(state(), 'status');
+    expect(result).toEqual({ status: 'report', message: formatStatus(state()) });
+  });
+
+  it('list returns a report', async () => {
+    const result = await runMagpieAction(state(), 'list');
+    expect(result).toEqual({ status: 'report', message: formatList(state()) });
+  });
+
+  it('gateways returns a report', async () => {
+    const result = await runMagpieAction(state(), 'gateways');
+    expect(result).toEqual({ status: 'report', message: formatGateways(state()) });
+  });
+
+  it('unknown and default fall back to status report', async () => {
+    const expected = formatStatus(state());
+    expect(await runMagpieAction(state(), 'bogus')).toEqual({ status: 'report', message: expected });
+    expect(await runMagpieAction(state(), '')).toEqual({ status: 'report', message: expected });
+  });
+
+  it('refresh success returns ok with refreshed status', async () => {
+    const refreshed = vi.fn(async () => {});
+    const s = state({ refreshNow: refreshed });
+    const result = await runMagpieAction(s, 'refresh');
+    expect(refreshed).toHaveBeenCalled();
+    expect(result).toEqual({ status: 'ok', message: formatStatus(s) });
+  });
+
+  it('refresh failure returns error with the initial report and failure reason', async () => {
+    const s = state({
+      refreshNow: async () => {
+        throw new Error('boom');
+      },
+    });
+    const result = await runMagpieAction(s, 'refresh');
+    expect(result.status).toBe('error');
+    expect(result.message).toBe(`${formatStatus(s)}\n\nrefresh failed: boom`);
   });
 });

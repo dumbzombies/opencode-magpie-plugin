@@ -7,6 +7,7 @@ import { getModelPricing, resolveModelPricingKey } from "./model-pricing.mjs";
 import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { setTimeout as setTimeout$1 } from "node:timers/promises";
+import { SERVER_ID, rpcDefinition } from "./rpc-51ff92ba.mjs";
 // src/call-ids.ts
 /** Normalize the outgoing semantic transcript before encoding, compression, or WS delta selection. */
 const normalizeOpenAICallIDs = ({ messages }) => {
@@ -781,6 +782,37 @@ const wrapReport = (report, userText) => {
 	const block = `\`\`\`\n${report}\n\`\`\``;
 	return userText.trim() ? `${WRAP_PREFIX}\n\n${block}\n\n${userText}` : `${WRAP_PREFIX}\n\n${block}`;
 };
+const runMagpieAction = async (state, rawArg) => {
+	const arg = rawArg.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+	if (arg === "list") return {
+		status: "report",
+		message: formatList(state)
+	};
+	if (arg === "gateways") return {
+		status: "report",
+		message: formatGateways(state)
+	};
+	if (arg === "refresh") {
+		let report = formatStatus(state);
+		try {
+			await state.refreshNow();
+			report = formatStatus(state);
+			return {
+				status: "ok",
+				message: report
+			};
+		} catch (error) {
+			return {
+				status: "error",
+				message: `${report}\n\nrefresh failed: ${error instanceof Error ? error.message : String(error)}`
+			};
+		}
+	}
+	return {
+		status: "report",
+		message: formatStatus(state)
+	};
+};
 const registerMagpieCommands = (editor, state, prompt) => {
 	const submit = async (inv, report) => {
 		await prompt({
@@ -794,27 +826,8 @@ const registerMagpieCommands = (editor, state, prompt) => {
 		name: "magpie",
 		description: "Magpie plugin runtime: /magpie [status|list|refresh|gateways]. No arg or unknown → status.",
 		execute: async (inv) => {
-			const arg = (inv.prompt.text ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
-			if (arg === "list") {
-				await submit(inv, formatList(state));
-				return;
-			}
-			if (arg === "gateways") {
-				await submit(inv, formatGateways(state));
-				return;
-			}
-			if (arg === "refresh") {
-				let report = formatStatus(state);
-				try {
-					await state.refreshNow();
-					report = formatStatus(state);
-				} catch (error) {
-					report = `${report}\n\nrefresh failed: ${error instanceof Error ? error.message : String(error)}`;
-				}
-				await submit(inv, report);
-				return;
-			}
-			await submit(inv, formatStatus(state));
+			const result = await runMagpieAction(state, inv.prompt.text ?? "");
+			await submit(inv, result.message);
 		}
 	});
 };
@@ -1237,7 +1250,7 @@ const registerMagpieSkills = (editor, path) => {
 };
 // src/index.ts
 const plugin = {
-	id: "magpie.providers",
+	id: SERVER_ID,
 	setup: (ctx) => setupPlugin(ctx)
 };
 const loadGatewayInventory = async (connection, presentation, reprice = false) => {
@@ -1369,19 +1382,21 @@ const setupPlugin = async (ctx) => {
 		refresh();
 	}, 3e4);
 	timer.unref();
-	if (ctx.command && ctx.session.prompt) {
-		const state = {
-			gateways: gateways.map(({ connection, apiURL }) => ({
-				connection,
-				apiURL
-			})),
-			getInventories: () => inventories,
-			getLastRefresh: () => lastRefresh,
-			isRefreshing: () => refreshing,
-			refreshNow: refresh
-		};
-		await track(ctx.command.transform((editor) => registerMagpieCommands(editor, state, (input) => ctx.session.prompt(input))));
-	}
+	const state = {
+		gateways: gateways.map(({ connection, apiURL }) => ({
+			connection,
+			apiURL
+		})),
+		getInventories: () => inventories,
+		getLastRefresh: () => lastRefresh,
+		isRefreshing: () => refreshing,
+		refreshNow: refresh
+	};
+	if (ctx.rpc) await track(ctx.rpc.register(rpcDefinition, { run: async (input) => {
+		const arg = input?.arg;
+		return await runMagpieAction(state, typeof arg === "string" ? arg : "");
+	} }));
+	if (ctx.command && ctx.session.prompt) await track(ctx.command.transform((editor) => registerMagpieCommands(editor, state, (input) => ctx.session.prompt(input))));
 	return async () => {
 		disposed = true;
 		clearInterval(timer);

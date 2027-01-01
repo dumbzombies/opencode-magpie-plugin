@@ -126,6 +126,9 @@ type PluginContext = {
     transform: (callback: (editor: CommandEditor) => void) => Promise<Registration>;
     reload: () => Promise<void>;
   };
+  rpc?: {
+    register: (definition: unknown, handlers: Record<string, (input: unknown) => Promise<unknown>>) => Promise<Registration>;
+  };
   provider?: {
     transform: (callback: (editor: ProviderEditor) => void) => Promise<Registration>;
     reload: () => Promise<void>;

@@ -29,7 +29,7 @@ function setup(ctx) {
 		commands: [{
 			id: `${TUI_ID}.magpie`,
 			title: "Magpie runtime",
-			description: "Inspect the Magpie plugin instantly: /magpie [status|list|refresh|gateways]",
+			description: "Magpie config [refresh|status|list|gateways]",
 			group: "Magpie",
 			palette: true,
 			slash: {

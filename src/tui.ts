@@ -55,7 +55,7 @@ export function setup(ctx: V2TuiContext): void {
       {
         id: `${TUI_ID}.magpie`,
         title: "Magpie runtime",
-        description: "Inspect the Magpie plugin instantly: /magpie [status|list|refresh|gateways]",
+        description: "Magpie config [refresh|status|list|gateways]",
         group: "Magpie",
         palette: true,
         slash: { name: "magpie", arguments: true },

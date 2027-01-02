@@ -3,7 +3,18 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 /** Older gateways omit Cursor's fast flag from /v1/models; read only capability metadata. */
-export const loadFastModelIDs = async (): Promise<Set<string>> => {
+let cached: Promise<Set<string>> | null = null;
+
+export const loadFastModelIDs = (): Promise<Set<string>> => {
+  if (!cached) cached = _load();
+  return cached;
+};
+
+export const clearFastModelCache = (): void => {
+  cached = null;
+};
+
+const _load = async (): Promise<Set<string>> => {
   const path = join(
     process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
     'magpie',

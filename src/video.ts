@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { GatewayConnection } from './gateway.js';
-import { collectModels, NAMESPACE, withoutRemoteCopies } from './image.js';
+import { collectModels, markdownLink, NAMESPACE, withoutRemoteCopies } from './image.js';
 import type { SkillEditor, ToolEditor } from './opencode.js';
 
 const MAX_RETRY_DELAY_MS = 60_000;
@@ -41,10 +41,13 @@ export const listVideoModels = async (
 
 const wait = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
+    // abort() without args leaves reason undefined; callers read error.message.
+    const abortError = () =>
+      signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError');
+    if (signal.aborted) return reject(abortError());
     const onAbort = () => {
       clearTimeout(timer);
-      reject(signal.reason);
+      reject(abortError());
     };
     const timer = setTimeout(() => {
       signal.removeEventListener('abort', onAbort);
@@ -178,9 +181,8 @@ export const drawVideo = async (
   }
 };
 
-/** A link to the saved file; a path with spaces or brackets goes in angle brackets so it still parses. */
-export const markdownVideo = (path: string): string =>
-  `[video](${/[\s()[\]]/.test(path) ? `<${path}>` : path})`;
+/** A link to the saved file. */
+export const markdownVideo = (path: string): string => markdownLink('[video]', path);
 
 export const registerVideoTools = (
   editor: ToolEditor,

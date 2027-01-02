@@ -216,7 +216,6 @@ const MODEL_PRICINGS: Record<string, ModelPricingEntry> = {
       cursor: { input: 2, output: 10, cache: { read: 0.1 } },
     },
   },
-  'gemini-2.5-pro': { default: { input: 0, output: 0 } },
   'glm-4.6': { default: { input: 0, output: 0 } },
   'glm-4.6v': { default: { input: 0, output: 0 } },
   'glm-4.7': { default: { input: 0, output: 0 } },
@@ -474,12 +473,8 @@ const MODEL_PRICINGS: Record<string, ModelPricingEntry> = {
     default: { input: 0.75, output: 4.5, cache: { read: 0.075 } },
   },
   'gpt-5.4-nano': { default: { input: 0.2, output: 1.25 } },
-  'gpt-5.3-codex': { default: { input: 0, output: 0 } },
-  'gpt-5.1-codex': { default: { input: 0, output: 0 } },
-  'gpt-5.1-codex-mini': { default: { input: 0, output: 0 } },
   'hy-3': { default: { input: 0.5, output: 2 } },
   'kimi-k2.5': { default: { input: 0.6, output: 3 } },
-  'kimi-k2-thinking': { default: { input: 0, output: 0 } },
   'kimi-k2.6': {
     default: { input: 0.6, output: 3 },
     providers: { boxai: { input: 2, output: 8 } },
@@ -506,8 +501,6 @@ const MODEL_PRICINGS: Record<string, ModelPricingEntry> = {
       imate: { input: 0, output: 0 },
     },
   },
-  'qwen3.8-27b': { default: { input: 0, output: 0 } },
-  'qwen3.8-flash-next': { default: { input: 0, output: 0 } },
   // 小米 MiMo-V2.6（2026-09-22 官方定价）。Pro：$0.435/$0.87，缓存命中 $0.0036；
   // Flash：$0.14/$0.28，缓存命中 $0.0028。key 沿用 Astra App ID，Kalm 侧复用同价。
   'MiMo-V2.6-Flash-RL-astra': {

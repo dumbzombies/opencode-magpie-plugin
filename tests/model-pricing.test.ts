@@ -12,19 +12,18 @@ describe('getModelPricing', () => {
       expect(getModelPricing(key, 'kalm')).toEqual({ input: 0, output: 0 });
       expect(getModelPricing(key, 'imate')).toEqual({ input: 0, output: 0 });
     });
-    expect(resolveModelPricingKey('qwen3.8-27b')).toBe('qwen3.8-27b');
-    expect(getModelPricing('qwen3.8-27b', 'astra')).toEqual({
-      input: 0,
-      output: 0,
-    });
-    expect(getModelPricing('qwen3.8-27b', 'kalm')).toEqual({
-      input: 0,
-      output: 0,
-    });
-    expect(resolveModelPricingKey('qwen3.8-flash-next')).toBe('qwen3.8-flash-next');
-    expect(getModelPricing('qwen3.8-flash-next', 'astra')).toEqual({
-      input: 0,
-      output: 0,
+    // 价格未知的模型不注册，调用方拿 undefined（空 cost）而不是假的 0 价
+    [
+      'qwen3.8-27b',
+      'qwen3.8-flash-next',
+      'gemini-2.5-pro',
+      'gpt-5.3-codex',
+      'gpt-5.1-codex',
+      'gpt-5.1-codex-mini',
+      'kimi-k2-thinking',
+    ].forEach((key) => {
+      expect(resolveModelPricingKey(key)).toBeUndefined();
+      expect(getModelPricing(key)).toBeUndefined();
     });
   });
 

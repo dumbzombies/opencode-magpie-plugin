@@ -25,6 +25,7 @@ const loadGatewayInventory = async (
   connection: Awaited<ReturnType<typeof resolveConnection>>,
   presentation: ReturnType<typeof parsePresentation>,
   reprice = false,
+  fastModelIDs?: Set<string>,
 ): Promise<Inventory> => {
   const { baseURL, token, agentID } = connection;
   await connection.ensure();
@@ -34,7 +35,7 @@ const loadGatewayInventory = async (
     apiKey: token,
     agentID,
     catalog: catalog.data,
-    fastModelIDs: connection.remote ? undefined : await loadFastModelIDs(),
+    fastModelIDs: connection.remote ? undefined : (fastModelIDs ?? await loadFastModelIDs()),
     presentation,
   });
 };
@@ -51,6 +52,10 @@ export const setupPlugin: Plugin2['setup'] = async (ctx) => {
     }),
   );
   const multi = gateways.length > 1;
+  // Loaded once; shared across all local gateways. Remote gateways skip it.
+  const sharedFastModelIDs = gateways.some((g) => !g.connection.remote)
+    ? await loadFastModelIDs()
+    : undefined;
   const warn = (message: string, error: unknown, baseURL?: string) => {
     console.warn(
       baseURL ? `[magpie] ${baseURL} ${message}` : `[magpie] ${message}`,
@@ -66,6 +71,7 @@ export const setupPlugin: Plugin2['setup'] = async (ctx) => {
             connection,
             presentation,
             last && hasUnpricedModel(last),
+            sharedFastModelIDs,
           );
         } catch (error) {
           if ((!previous && !multi) || strict) throw error;
@@ -148,7 +154,7 @@ export const setupPlugin: Plugin2['setup'] = async (ctx) => {
       }),
     );
     for (const name of ['context', 'compaction', 'generate', 'title'] as const) {
-      await track(ctx.session.hook(name, normalizeOpenAICallIDs, { providerID: 'openai' }));
+      await track(ctx.session.hook(name, normalizeOpenAICallIDs));
     }
     if (ctx.tool && ctx.skill) {
       const connections = gateways.map(({ connection }) => connection);

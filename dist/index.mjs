@@ -125,10 +125,23 @@ const cachePaths = () => {
 };
 const parse = (text) => {
 	try {
-		const data = JSON.parse(text);
-		if (!data || typeof data !== "object" || Array.isArray(data)) return void 0;
-		const providers = Object.values(data);
-		return providers.length && providers.every((p) => p && typeof p === "object" && p.models && typeof p.models === "object" && !Array.isArray(p.models) && Object.values(p.models).every((m) => m && typeof m === "object")) ? data : void 0;
+		const raw = JSON.parse(text);
+		if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
+		const data = raw;
+		const result = {};
+		for (const [key, value] of Object.entries(data)) {
+			if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+			const provider = value;
+			if (!provider.models || typeof provider.models !== "object" || Array.isArray(provider.models)) continue;
+			const models = provider.models;
+			const validModels = {};
+			for (const [mid, mval] of Object.entries(models)) if (mval && typeof mval === "object" && !Array.isArray(mval)) validModels[mid] = mval;
+			result[key] = {
+				...provider,
+				models: validModels
+			};
+		}
+		return Object.keys(result).length > 0 ? result : void 0;
 	} catch {
 		return;
 	}
@@ -248,7 +261,7 @@ const catalogPrice = (cost) => {
 */
 const lookupCatalogPrice = (catalog, maker, modelID) => {
 	if (/(?:^|-)plan(?:-|$)/i.test(maker)) return void 0;
-	const id = modelID.replace(/@\d+(?:k|m)$/i, "").toLowerCase();
+	const id = modelID.replace(/@\d+(?:k|m)$/i, "").replace(/-fast$/i, "").toLowerCase();
 	const own = priceInProvider(catalog, maker, id);
 	if (own) return own;
 	const vendor = /^(?:gpt-|o[134](?:-|$))/.test(id) ? "openai" : id.startsWith("claude-") ? "anthropic" : id.startsWith("deepseek-") ? "deepseek" : id.startsWith("gemini-") ? "google" : id.startsWith("grok-") ? "xai" : id.startsWith("muse-") ? "meta" : void 0;
@@ -405,8 +418,11 @@ const parseGatewayOptions = (options) => {
 	});
 };
 const modelCost = (row, group, catalog) => {
-	const pricingID = row.id.slice(row.id.indexOf("/") + 1).replace(/@\d+(?:k|m)$/i, "");
-	const builtin = group ? void 0 : getModelPricing(pricingID, pricingProvider(row.owned_by));
+	const lastSlash = row.id.lastIndexOf("/");
+	const pricingID = row.id.slice(lastSlash + 1).replace(/@\d+(?:k|m)$/i, "");
+	const innerVendor = row.id.slice(row.id.indexOf("/") + 1, lastSlash);
+	const pricingProv = pricingProvider(innerVendor || row.owned_by);
+	const builtin = group ? void 0 : getModelPricing(pricingID, pricingProv);
 	if (builtin) return {
 		cost: builtin,
 		source: "builtin"
@@ -415,7 +431,9 @@ const modelCost = (row, group, catalog) => {
 		cost: row.magpie_price,
 		source: "magpie"
 	};
-	const listed = group ? void 0 : lookupCatalogPrice(catalog, row.owned_by, pricingID);
+	const vendor = innerVendor || row.owned_by;
+	const catalogMaker = vendor.toLowerCase() === "workbuddy" ? "codebuddy" : vendor;
+	const listed = group ? void 0 : lookupCatalogPrice(catalog, catalogMaker, pricingID);
 	if (listed) return {
 		cost: listed,
 		source: "models.dev"
@@ -497,7 +515,7 @@ const buildInventory = (rows, baseURL, options = {}) => {
 		return {
 			...entry,
 			models: entry.models.flatMap((model) => {
-				if (!fastModelIDs.has(model.modelID) || /-fast(?:@\d+[km])?$/i.test(model.id) || ids.has(`${model.id}-fast`)) return [model];
+				if (!fastModelIDs.has(model.modelID) || /-fast(?:@\d+[km])?$/i.test(model.id) || ids.has(`${model.id.replace(/@\d+(?:k|m)$/i, "")}-fast`)) return [model];
 				const row = rowByWireId.get(model.modelID);
 				const fastKey = `${model.id.replace(/@\d+(?:k|m)$/i, "")}-fast`;
 				const fastPrice = row && routingGroupKey(row.id) === void 0 && resolveModelPricingKey(fastKey)?.endsWith("-fast") ? getModelPricing(fastKey, pricingProvider(row.owned_by)) : void 0;
@@ -517,7 +535,12 @@ const buildInventory = (rows, baseURL, options = {}) => {
 };
 // src/fast-models.ts
 /** Older gateways omit Cursor's fast flag from /v1/models; read only capability metadata. */
-const loadFastModelIDs = async () => {
+let cached = null;
+const loadFastModelIDs = () => {
+	if (!cached) cached = _load();
+	return cached;
+};
+const _load = async () => {
 	const path = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "magpie", "plugin-providers.json");
 	const ids = /* @__PURE__ */ new Set();
 	try {
@@ -596,10 +619,12 @@ const findExecutable = async () => {
 	const candidates = [
 		...(process.env.PATH ?? "").split(delimiter).filter(Boolean).map((path) => join(path, binary)),
 		join(homedir(), ".local", "bin", binary),
-		"/opt/homebrew/bin/magpie",
-		"/usr/local/bin/magpie",
-		"/Applications/Magpie.app/Contents/MacOS/magpie",
-		join(homedir(), "Applications/Magpie.app/Contents/MacOS/magpie")
+		...process.platform === "darwin" ? [
+			"/opt/homebrew/bin/magpie",
+			"/usr/local/bin/magpie",
+			"/Applications/Magpie.app/Contents/MacOS/magpie",
+			join(homedir(), "Applications/Magpie.app/Contents/MacOS/magpie")
+		] : []
 	];
 	const executable = (await Promise.all(candidates.map(async (path) => await access(path, constants.X_OK).then(() => path, () => void 0)))).find(Boolean);
 	if (!executable) return void 0;
@@ -911,7 +936,10 @@ const drawImage = async (connection, input, signal) => {
 			"X-Magpie-Agent": connection.agentID ?? "opencode"
 		},
 		body: JSON.stringify({
-			...input,
+			prompt: input.prompt,
+			...input.model ? { model: input.model } : {},
+			...input.size ? { size: input.size } : {},
+			...input.quality ? { quality: input.quality } : {},
 			n: 1,
 			response_format: "b64_json"
 		}),
@@ -941,8 +969,10 @@ const drawImage = async (connection, input, signal) => {
 		model: body?.model ?? input.model
 	};
 };
-/** `![]()` for the saved file; a path with spaces or brackets goes in angle brackets so it still parses. */
-const markdownImage = (path) => `![image](${/[\s()[\]]/.test(path) ? `<${path}>` : path})`;
+/** A markdown link for the saved file; a path with spaces or brackets goes in angle brackets so it still parses. */
+const markdownLink = (prefix, path) => `${prefix}(${/[\s()[\]]/.test(path) ? `<${path}>` : path})`;
+/** `![]()` for the saved file. */
+const markdownImage = (path) => markdownLink("![image]", path);
 const NAMESPACE = "magpie";
 /** One call to the model's code mode: found with `search`, never listed in its context. */
 const registerImageTools = (editor, connections) => {
@@ -1072,10 +1102,11 @@ const listVideoModels = async (connection, signal) => {
 	}] : []));
 };
 const wait = (ms, signal) => new Promise((resolve, reject) => {
-	if (signal.aborted) return reject(signal.reason);
+	const abortError = () => signal.reason instanceof Error ? signal.reason : new DOMException("Aborted", "AbortError");
+	if (signal.aborted) return reject(abortError());
 	const onAbort = () => {
 		clearTimeout(timer);
-		reject(signal.reason);
+		reject(abortError());
 	};
 	const timer = setTimeout(() => {
 		signal.removeEventListener("abort", onAbort);
@@ -1161,8 +1192,8 @@ const drawVideo = async (connection, input, signal, timing = {}) => {
 		throw error;
 	}
 };
-/** A link to the saved file; a path with spaces or brackets goes in angle brackets so it still parses. */
-const markdownVideo = (path) => `[video](${/[\s()[\]]/.test(path) ? `<${path}>` : path})`;
+/** A link to the saved file. */
+const markdownVideo = (path) => markdownLink("[video]", path);
 const registerVideoTools = (editor, connections) => {
 	if (connections.length === 0) return;
 	const defaultConnection = connections[connections.length - 1];
@@ -1279,7 +1310,7 @@ const plugin = {
 	id: SERVER_ID,
 	setup: (ctx) => setupPlugin(ctx)
 };
-const loadGatewayInventory = async (connection, presentation, reprice = false) => {
+const loadGatewayInventory = async (connection, presentation, reprice = false, fastModelIDs) => {
 	const { baseURL, token, agentID } = connection;
 	await connection.ensure();
 	const rows = await fetchModels(baseURL, token, agentID);
@@ -1288,7 +1319,7 @@ const loadGatewayInventory = async (connection, presentation, reprice = false) =
 		apiKey: token,
 		agentID,
 		catalog: catalog.data,
-		fastModelIDs: connection.remote ? void 0 : await loadFastModelIDs(),
+		fastModelIDs: connection.remote ? void 0 : fastModelIDs ?? await loadFastModelIDs(),
 		presentation
 	});
 };
@@ -1305,13 +1336,14 @@ const setupPlugin = async (ctx) => {
 		};
 	}));
 	const multi = gateways.length > 1;
+	const sharedFastModelIDs = gateways.some((g) => !g.connection.remote) ? await loadFastModelIDs() : void 0;
 	const warn = (message, error, baseURL) => {
 		console.warn(baseURL ? `[magpie] ${baseURL} ${message}` : `[magpie] ${message}`, error instanceof Error ? error.message : String(error));
 	};
 	const discover = async (previous, strict = false) => Promise.all(gateways.map(async ({ connection, presentation }, index) => {
 		const last = previous?.[index];
 		try {
-			return await loadGatewayInventory(connection, presentation, last && hasUnpricedModel(last));
+			return await loadGatewayInventory(connection, presentation, last && hasUnpricedModel(last), sharedFastModelIDs);
 		} catch (error) {
 			if (!previous && !multi || strict) throw error;
 			warn(previous ? "模型刷新失败，保留上次目录：" : "模型发现失败，将在下一轮重试：", error, multi ? connection.baseURL : void 0);
@@ -1382,7 +1414,7 @@ const setupPlugin = async (ctx) => {
 			"compaction",
 			"generate",
 			"title"
-		]) await track(ctx.session.hook(name, normalizeOpenAICallIDs, { providerID: "openai" }));
+		]) await track(ctx.session.hook(name, normalizeOpenAICallIDs));
 		if (ctx.tool && ctx.skill) {
 			const connections = gateways.map(({ connection }) => connection);
 			await track(ctx.tool.transform((editor) => registerMagpieTools(editor, connections)));

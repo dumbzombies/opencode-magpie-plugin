@@ -93,26 +93,6 @@ type SkillEditor = {
     content: string;
   }) => void;
 };
-type CommandInvocation = {
-  sessionID: string;
-  prompt: {
-    text?: string;
-  } & Record<string, unknown>;
-  delivery: 'steer' | 'queue';
-};
-type CommandDefinition = {
-  name: string;
-  description?: string;
-  execute: (input: CommandInvocation) => Promise<void>;
-};
-type CommandEditor = {
-  add: (definition: CommandDefinition) => void;
-};
-type SessionPromptInput = {
-  sessionID: string;
-  text: string;
-  delivery: 'steer' | 'queue';
-} & Record<string, unknown>;
 type PluginContext = {
   /** Object-form plugin options from opencode.jsonc. Absent when the package is listed as a string. */
   options?: unknown;
@@ -121,10 +101,6 @@ type PluginContext = {
   };
   skill?: {
     transform: (callback: (editor: SkillEditor) => void) => Promise<Registration>;
-  };
-  command?: {
-    transform: (callback: (editor: CommandEditor) => void) => Promise<Registration>;
-    reload: () => Promise<void>;
   };
   rpc?: {
     register: (definition: unknown, handlers: Record<string, (input: unknown) => Promise<unknown>>) => Promise<Registration>;
@@ -137,7 +113,6 @@ type PluginContext = {
     hook: <Name extends keyof SessionHookEvents>(name: Name, callback: (event: SessionHookEvents[Name]) => Promise<void> | void, options?: {
       providerID?: string;
     }) => Promise<Registration>;
-    prompt?: (input: SessionPromptInput) => Promise<unknown>;
   };
 };
 type SessionHookEvents = {

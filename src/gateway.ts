@@ -108,10 +108,14 @@ export const findExecutable = async (): Promise<string | undefined> => {
       .filter(Boolean)
       .map((path) => join(path, binary)),
     join(homedir(), '.local', 'bin', binary),
-    '/opt/homebrew/bin/magpie',
-    '/usr/local/bin/magpie',
-    '/Applications/Magpie.app/Contents/MacOS/magpie',
-    join(homedir(), 'Applications/Magpie.app/Contents/MacOS/magpie'),
+    ...(process.platform === 'darwin'
+      ? [
+          '/opt/homebrew/bin/magpie',
+          '/usr/local/bin/magpie',
+          '/Applications/Magpie.app/Contents/MacOS/magpie',
+          join(homedir(), 'Applications/Magpie.app/Contents/MacOS/magpie'),
+        ]
+      : []),
   ];
   const found = await Promise.all(
     candidates.map(

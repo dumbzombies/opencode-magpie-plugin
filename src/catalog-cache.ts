@@ -69,21 +69,25 @@ export const cachePaths = (): string[] => {
 
 const parse = (text: string): ModelsDevCatalog | undefined => {
   try {
-    const data = JSON.parse(text) as ModelsDevCatalog;
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined;
-    const providers = Object.values(data);
-    return providers.length &&
-      providers.every(
-        (p) =>
-          p &&
-          typeof p === 'object' &&
-          p.models &&
-          typeof p.models === 'object' &&
-          !Array.isArray(p.models) &&
-          Object.values(p.models).every((m) => m && typeof m === 'object'),
-      )
-      ? data
-      : undefined;
+    const raw = JSON.parse(text) as unknown;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const data = raw as Record<string, unknown>;
+    const result: ModelsDevCatalog = {};
+    for (const [key, value] of Object.entries(data)) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+      const provider = value as Record<string, unknown>;
+      if (!provider.models || typeof provider.models !== 'object' || Array.isArray(provider.models))
+        continue;
+      const models = provider.models as Record<string, unknown>;
+      const validModels: Record<string, CatalogModel> = {};
+      for (const [mid, mval] of Object.entries(models)) {
+        if (mval && typeof mval === 'object' && !Array.isArray(mval)) {
+          validModels[mid] = mval as CatalogModel;
+        }
+      }
+      result[key] = { ...(provider as object), models: validModels } as ModelsDevCatalog[string];
+    }
+    return Object.keys(result).length > 0 ? result : undefined;
   } catch {
     return undefined;
   }
@@ -220,7 +224,7 @@ export const lookupCatalogPrice = (
   modelID: string,
 ): CatalogPrice | undefined => {
   if (/(?:^|-)plan(?:-|$)/i.test(maker)) return undefined;
-  const id = modelID.replace(/@\d+(?:k|m)$/i, '').toLowerCase();
+  const id = modelID.replace(/@\d+(?:k|m)$/i, '').replace(/-fast$/i, '').toLowerCase();
   const own = priceInProvider(catalog, maker, id);
   if (own) return own;
   const vendor = /^(?:gpt-|o[134](?:-|$))/.test(id)

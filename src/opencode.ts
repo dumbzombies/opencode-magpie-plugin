@@ -1,7 +1,7 @@
 import type { ModelMessages } from './call-ids.js';
 
 /** Structural subset of the OpenCode V2 plugin API; the host supplies the runtime. */
-export type Registration = { dispose: () => Promise<void> };
+type Registration = { dispose: () => Promise<void> };
 
 export type ProviderInfo = {
   id: string;
@@ -64,37 +64,11 @@ export type SkillEditor = {
   }) => void;
 };
 
-export type CommandInvocation = {
-  sessionID: string;
-  prompt: { text?: string } & Record<string, unknown>;
-  delivery: 'steer' | 'queue';
-};
-
-export type CommandDefinition = {
-  name: string;
-  description?: string;
-  execute: (input: CommandInvocation) => Promise<void>;
-};
-
-export type CommandEditor = {
-  add: (definition: CommandDefinition) => void;
-};
-
-export type SessionPromptInput = {
-  sessionID: string;
-  text: string;
-  delivery: 'steer' | 'queue';
-} & Record<string, unknown>;
-
 export type PluginContext = {
   /** Object-form plugin options from opencode.jsonc. Absent when the package is listed as a string. */
   options?: unknown;
   tool?: { transform: (callback: (editor: ToolEditor) => void) => Promise<Registration> };
   skill?: { transform: (callback: (editor: SkillEditor) => void) => Promise<Registration> };
-  command?: {
-    transform: (callback: (editor: CommandEditor) => void) => Promise<Registration>;
-    reload: () => Promise<void>;
-  };
   rpc?: {
     register: (
       definition: unknown,
@@ -111,7 +85,6 @@ export type PluginContext = {
       callback: (event: SessionHookEvents[Name]) => Promise<void> | void,
       options?: { providerID?: string },
     ) => Promise<Registration>;
-    prompt?: (input: SessionPromptInput) => Promise<unknown>;
   };
 };
 

@@ -43,7 +43,7 @@ it('normalizes calls and results before transport for all OpenAI request kinds',
     let previous: typeof messages | undefined;
     for (const name of ['context', 'compaction', 'generate', 'title']) {
       const hook = hooks.get(name);
-      expect(hook?.options).toEqual({ providerID: 'openai' });
+      expect(hook?.options).toBeUndefined();
       const callback = hook?.callback as typeof normalizeOpenAICallIDs;
       const event = { messages: structuredClone(messages) };
       callback(event);

@@ -92,7 +92,14 @@ export const drawImage = async (
       'X-Magpie-Agent': connection.agentID ?? 'opencode',
     },
     // Without a model Magpie draws with the one chosen in its Settings.
-    body: JSON.stringify({ ...input, n: 1, response_format: 'b64_json' }),
+    body: JSON.stringify({
+      prompt: input.prompt,
+      ...(input.model ? { model: input.model } : {}),
+      ...(input.size ? { size: input.size } : {}),
+      ...(input.quality ? { quality: input.quality } : {}),
+      n: 1,
+      response_format: 'b64_json',
+    }),
     redirect: 'error',
     signal: AbortSignal.any([AbortSignal.timeout(10 * 60_000), ...(signal ? [signal] : [])]),
   });
@@ -125,9 +132,12 @@ export const drawImage = async (
   return { path, model: body?.model ?? input.model };
 };
 
-/** `![]()` for the saved file; a path with spaces or brackets goes in angle brackets so it still parses. */
-export const markdownImage = (path: string): string =>
-  `![image](${/[\s()[\]]/.test(path) ? `<${path}>` : path})`;
+/** A markdown link for the saved file; a path with spaces or brackets goes in angle brackets so it still parses. */
+export const markdownLink = (prefix: string, path: string): string =>
+  `${prefix}(${/[\s()[\]]/.test(path) ? `<${path}>` : path})`;
+
+/** `![]()` for the saved file. */
+export const markdownImage = (path: string): string => markdownLink('![image]', path);
 
 export const NAMESPACE = 'magpie';
 

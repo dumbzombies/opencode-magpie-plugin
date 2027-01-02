@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildInventory, type MagpieModel } from '../src/catalog.js';
-import { loadFastModelIDs } from '../src/fast-models.js';
+import { loadFastModelIDs, clearFastModelCache } from '../src/fast-models.js';
 
 const row: MagpieModel = {
   id: 'cursor/composer-2.5',
@@ -17,6 +17,7 @@ const paths: string[] = [];
 
 afterEach(async () => {
   vi.unstubAllEnvs();
+  clearFastModelCache();
   await Promise.all(paths.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
@@ -100,9 +101,11 @@ describe('Fast model discovery', () => {
     const dir = await mkdtemp(join(tmpdir(), 'magpie-fast-'));
     paths.push(dir);
     vi.stubEnv('XDG_CONFIG_HOME', dir);
+    clearFastModelCache();
     await mkdir(join(dir, 'magpie'));
     const path = join(dir, 'magpie', 'plugin-providers.json');
     await expect(loadFastModelIDs()).resolves.toEqual(new Set());
+    clearFastModelCache();
     await writeFile(
       path,
       JSON.stringify([
@@ -128,6 +131,7 @@ describe('Fast model discovery', () => {
     const models = buildInventory([row], baseURL, { fastModelIDs })[0].models;
     expect(models.map((model) => model.id)).toEqual(['composer-2.5', 'composer-2.5-fast']);
     await writeFile(path, '{');
+    clearFastModelCache();
     await expect(loadFastModelIDs()).resolves.toEqual(new Set());
   });
 });

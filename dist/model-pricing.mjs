@@ -338,10 +338,6 @@ const MODEL_PRICINGS = {
 			cache: { read: .1 }
 		} }
 	},
-	"gemini-2.5-pro": { default: {
-		input: 0,
-		output: 0
-	} },
 	"glm-4.6": { default: {
 		input: 0,
 		output: 0
@@ -782,18 +778,6 @@ const MODEL_PRICINGS = {
 		input: .2,
 		output: 1.25
 	} },
-	"gpt-5.3-codex": { default: {
-		input: 0,
-		output: 0
-	} },
-	"gpt-5.1-codex": { default: {
-		input: 0,
-		output: 0
-	} },
-	"gpt-5.1-codex-mini": { default: {
-		input: 0,
-		output: 0
-	} },
 	"hy-3": { default: {
 		input: .5,
 		output: 2
@@ -801,10 +785,6 @@ const MODEL_PRICINGS = {
 	"kimi-k2.5": { default: {
 		input: .6,
 		output: 3
-	} },
-	"kimi-k2-thinking": { default: {
-		input: 0,
-		output: 0
 	} },
 	"kimi-k2.6": {
 		default: {
@@ -874,14 +854,6 @@ const MODEL_PRICINGS = {
 			}
 		}
 	},
-	"qwen3.8-27b": { default: {
-		input: 0,
-		output: 0
-	} },
-	"qwen3.8-flash-next": { default: {
-		input: 0,
-		output: 0
-	} },
 	"MiMo-V2.6-Flash-RL-astra": { default: {
 		input: .14,
 		output: .28,

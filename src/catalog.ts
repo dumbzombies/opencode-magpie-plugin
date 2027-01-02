@@ -226,6 +226,9 @@ const parseOrder = (value: unknown): Map<string, Map<string, number>> => {
     for (const [index, id] of ids.entries()) {
       const modelID = requiredString(id, `${path}[${index}]`);
       // The first mention wins, so a repeated id does not sink below models listed after it.
+      // shortcut: time.released encodes user sort order (1000, 990, ...) not a real timestamp.
+      // Cross-provider date sorting would rank all Magpie models before 1970-01-01. Fix if
+      // OpenCode adds cross-provider timestamp sorting.
       if (!weights.has(modelID)) weights.set(modelID, 1000 - index * 10);
     }
     order.set(providerID, weights);
@@ -264,12 +267,18 @@ const modelCost = (
   group: boolean,
   catalog: ModelsDevCatalog | undefined,
 ): { cost: unknown; source: PriceSource } => {
-  const modelID = row.id.slice(row.id.indexOf('/') + 1);
-  const pricingID = modelID.replace(/@\d+(?:k|m)$/i, '');
-  const builtin = group ? undefined : getModelPricing(pricingID, pricingProvider(row.owned_by));
+  const lastSlash = row.id.lastIndexOf('/');
+  const rawModelID = row.id.slice(lastSlash + 1);
+  const pricingID = rawModelID.replace(/@\d+(?:k|m)$/i, '');
+  // For nested IDs like remote-magpie/cursor/gpt-5.1, inner vendor is the segment before last slash
+  const innerVendor = row.id.slice(row.id.indexOf('/') + 1, lastSlash);
+  const pricingProv = pricingProvider(innerVendor || row.owned_by);
+  const builtin = group ? undefined : getModelPricing(pricingID, pricingProv);
   if (builtin) return { cost: builtin, source: 'builtin' };
   if (row.magpie_price) return { cost: row.magpie_price, source: 'magpie' };
-  const listed = group ? undefined : lookupCatalogPrice(catalog, row.owned_by, pricingID);
+  const vendor = innerVendor || row.owned_by;
+  const catalogMaker = vendor.toLowerCase() === 'workbuddy' ? 'codebuddy' : vendor;
+  const listed = group ? undefined : lookupCatalogPrice(catalog, catalogMaker, pricingID);
   if (listed) return { cost: listed, source: 'models.dev' };
   return { cost: undefined, source: 'none' };
 };
@@ -342,6 +351,8 @@ export const buildInventory = (
           : '@opencode/ai/providers/openai-compatible';
       model.settings = {
         baseURL,
+        // shortcut: apiKey appears in settings AND headers.Authorization. Provider runtime may
+        // construct Authorization from settings.apiKey too — monitor for duplicate-header rejections.
         apiKey,
         transport: 'http',
       };
@@ -387,7 +398,7 @@ export const buildInventory = (
         if (
           !fastModelIDs.has(model.modelID) ||
           /-fast(?:@\d+[km])?$/i.test(model.id) ||
-          ids.has(`${model.id}-fast`)
+          ids.has(`${model.id.replace(/@\d+(?:k|m)$/i, '')}-fast`)
         )
           return [model];
         const row = rowByWireId.get(model.modelID);

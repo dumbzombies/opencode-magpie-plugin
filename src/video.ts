@@ -7,8 +7,8 @@ import type { SkillEditor, ToolEditor } from './opencode.js';
 
 const MAX_RETRY_DELAY_MS = 60_000;
 const MAX_RETRIES = 8;
-const FAILED = new Set(['failed', 'cancelled', 'canceled', 'expired']);
-const DONE = new Set(['completed', 'succeeded']);
+const FAILED = new Set(['failed', 'cancelled', 'canceled', 'expired', 'error', 'rejected']);
+const DONE = new Set(['completed', 'succeeded', 'success', 'done', 'complete']);
 
 const headers = (connection: GatewayConnection): Record<string, string> => ({
   Authorization: `Bearer ${connection.token}`,
@@ -165,7 +165,7 @@ export const drawVideo = async (
     if (!bytes.length) throw new Error('Magpie 没有返回视频。');
     const folder = join(tmpdir(), 'magpie-videos');
     await mkdir(folder, { recursive: true });
-    const path = join(folder, `video-${Date.now()}.mp4`);
+    const path = join(folder, `video-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.mp4`);
     await writeFile(path, bytes);
     return { path, model: job.model ?? model ?? input.model, id };
   } catch (error) {
@@ -186,6 +186,7 @@ export const registerVideoTools = (
   editor: ToolEditor,
   connections: readonly GatewayConnection[],
 ): void => {
+  if (connections.length === 0) return;
   const defaultConnection = connections[connections.length - 1];
   const list = (signal: AbortSignal) => collectModels(connections, listVideoModels, signal);
   const options = { namespace: NAMESPACE, codemode: true } as const;

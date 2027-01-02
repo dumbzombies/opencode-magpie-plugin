@@ -132,7 +132,7 @@ export const findExecutable = async (): Promise<string | undefined> => {
 export const probeGateway = async (baseURL: string): Promise<boolean> => {
   let response: Response;
   try {
-    response = await fetch(baseURL, { signal: AbortSignal.timeout(1500) });
+    response = await fetch(baseURL, { signal: AbortSignal.timeout(1500), redirect: 'error' });
   } catch {
     return false;
   }
@@ -257,9 +257,7 @@ export const fetchModels = async (
     | undefined;
   if (
     !Array.isArray(body?.data) ||
-    body.data.some(
-      (model) => !model || typeof model.id !== 'string' || typeof model.owned_by !== 'string',
-    )
+    body.data.some((model) => !model || typeof model.id !== 'string')
   ) {
     throw new Error('Magpie models 接口返回了无效的模型目录。');
   }

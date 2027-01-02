@@ -67,9 +67,17 @@ describe('Magpie reasoning controls', () => {
     expect(model.variants.map((variant) => variant.id)).toEqual(['high', 'max']);
   });
 
+  it('falls back to supported levels when reasoning_levels is empty', () => {
+    const row = { ...cursor, reasoning_levels: [] };
+    expect(
+      buildInventory([row], 'http://localhost:3425')[0].models[0].variants.map(
+        (variant) => variant.id,
+      ),
+    ).toEqual(['none', 'low', 'medium', 'high', 'xhigh']);
+  });
+
   it('does not invent effort choices for reasoning-only or explicitly disabled models', () => {
     [
-      { ...cursor, reasoning_levels: [] },
       { ...cursor, supported_reasoning_levels: [], reasoning: true },
       { ...cursor, reasoning: false, reasoning_levels: ['high'] },
     ].forEach((row) => {

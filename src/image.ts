@@ -51,6 +51,7 @@ export const collectModels = async (
   const results = await Promise.allSettled(
     connections.map(async (connection) => ({ connection, models: await load(connection, signal) })),
   );
+  if (results.length === 0) return new Map();
   signal.throwIfAborted();
   const catalog: ModelCatalog = new Map();
   for (const result of results) {
@@ -109,13 +110,17 @@ export const drawImage = async (
   let bytes: Buffer | undefined;
   if (image?.b64_json) bytes = Buffer.from(image.b64_json, 'base64');
   else if (image?.url) {
-    const download = await fetch(image.url, { redirect: 'error', signal });
-    if (download.ok) bytes = Buffer.from(await download.arrayBuffer());
+    const download = await fetch(image.url, {
+      redirect: 'error',
+      signal: AbortSignal.any([AbortSignal.timeout(30_000), ...(signal ? [signal] : [])]),
+    });
+    if (!download.ok) throw new Error(`Magpie 图片下载失败：HTTP ${download.status}`);
+    bytes = Buffer.from(await download.arrayBuffer());
   }
   if (!bytes?.length) throw new Error('Magpie 没有返回图片。');
   const folder = join(tmpdir(), 'magpie-images');
   await mkdir(folder, { recursive: true });
-  const path = join(folder, `image-${Date.now()}${extension(bytes)}`);
+  const path = join(folder, `image-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${extension(bytes)}`);
   await writeFile(path, bytes);
   return { path, model: body?.model ?? input.model };
 };
@@ -131,6 +136,7 @@ export const registerImageTools = (
   editor: ToolEditor,
   connections: readonly GatewayConnection[],
 ): void => {
+  if (connections.length === 0) return;
   const defaultConnection = connections[connections.length - 1];
   const list = (signal: AbortSignal) => collectModels(connections, listImageModels, signal);
   const options = { namespace: NAMESPACE, codemode: true } as const;

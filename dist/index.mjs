@@ -137,17 +137,20 @@ const parse = (text) => {
 const catalogSource = async () => {
 	for (const path of cachePaths()) {
 		let age;
+		let data;
 		try {
 			const stats = await stat(path);
 			if (!stats.isFile()) continue;
-			if (!parse(await readFile(path, "utf8"))) continue;
-			age = Date.now() - stats.mtimeMs;
+			data = parse(await readFile(path, "utf8"));
+			if (!data) continue;
+			age = Math.max(0, Date.now() - stats.mtimeMs);
 		} catch {
 			continue;
 		}
 		return {
 			path,
-			age
+			age,
+			data
 		};
 	}
 };
@@ -159,16 +162,11 @@ const readCatalogCache = async () => {
 		path: first,
 		stale: true
 	};
-	const data = parse(await readFile(source.path, "utf8").catch(() => ""));
-	if (!data) return {
-		data: void 0,
-		path: source.path,
-		stale: true
-	};
 	return {
-		data,
+		data: source.data,
 		path: source.path,
-		stale: source.age > DAY
+		stale: source.age > DAY,
+		age: source.age
 	};
 };
 /** Download the catalog and write it atomically, leaving the previous file intact on failure. */
@@ -203,9 +201,11 @@ const loadCatalogCache = async (missing = false) => {
 		stale: true
 	}));
 	const path = cachePaths()[0];
-	if ((cache.stale || missing && missingPriceStale(await catalogSource())) && !pending.has(path) && Date.now() - (attempts.get(path) ?? -1e400) >= MISSING_RETRY) {
+	if ((cache.stale || missing && missingPriceStale(cache)) && !pending.has(path) && Date.now() - (attempts.get(path) ?? -1e400) >= MISSING_RETRY) {
 		attempts.set(path, Date.now());
-		const task = fetchCatalogCache().then(() => {}).catch((error) => {
+		const task = fetchCatalogCache().then(() => {
+			attempts.delete(path);
+		}).catch((error) => {
 			console.warn("[magpie] models.dev 价格目录刷新失败，继续使用本地缓存：", error instanceof Error ? error.message : String(error));
 		}).finally(() => {
 			pending.delete(path);
@@ -215,7 +215,7 @@ const loadCatalogCache = async (missing = false) => {
 	return cache;
 };
 /** A model Magpie gave no price for: refetch sooner than a day, as Magpie does. */
-const missingPriceStale = (source) => (source?.age ?? 1e400) > MISSING_RETRY;
+const missingPriceStale = (cache) => (cache.age ?? 1e400) > MISSING_RETRY;
 const bareID = (id) => {
 	const slash = id.indexOf("/");
 	return slash < 0 ? id : id.slice(slash + 1);
@@ -272,7 +272,7 @@ const priceInProvider = (catalog, maker, id) => {
 };
 // src/catalog.ts
 /** Whether any model Magpie lists has no price in any source, which asks for a fresher catalog. */
-const hasUnpricedModel = (inventory) => inventory.some((entry) => entry.models.some((model) => model.cost.length === 0));
+const hasUnpricedModel = (inventory) => inventory.some((entry) => entry.models.some((model) => model.cost.length === 0 && !model.modelID.startsWith("group/") && !model.modelID.startsWith("auto/")));
 /** Routing groups are named by their own source rather than by a member vendor. */
 const routingGroupName = (source) => source === "group" ? "Group" : source === "auto" ? "Auto" : void 0;
 const routingGroupKey = (id) => {
@@ -281,7 +281,7 @@ const routingGroupKey = (id) => {
 };
 const reasoningVariants = (row, anthropic) => {
 	if (row.reasoning === false) return [];
-	const levels = row.reasoning_levels ?? row.supported_reasoning_levels?.map((level) => typeof level === "string" ? level : level.effort) ?? [];
+	const levels = (row.reasoning_levels?.length ? row.reasoning_levels : void 0) ?? row.supported_reasoning_levels?.map((level) => typeof level === "string" ? level : level.effort) ?? [];
 	return [...new Set(levels)].filter((effort) => effort && effort !== "default").map((effort) => ({
 		id: effort,
 		settings: anthropic ? effort === "none" ? { thinking: { type: "disabled" } } : {
@@ -482,18 +482,23 @@ const buildInventory = (rows, baseURL, options = {}) => {
 					"X-Magpie-Agent": options.agentID ?? "opencode"
 				}
 			},
-			models: []
+			models: [],
+			modelIds: /* @__PURE__ */ new Set()
 		};
-		if (!entry.models.some((existing) => existing.id === model.id)) entry.models.push(model);
+		if (!entry.modelIds.has(model.id)) {
+			entry.models.push(model);
+			entry.modelIds.add(model.id);
+		}
 		providers.set(providerID, entry);
 	});
+	const rowByWireId = new Map(rows.map((row) => [row.id, row]));
 	return [...providers.values()].map((entry) => {
 		const ids = new Set(entry.models.map((model) => model.id));
 		return {
 			...entry,
 			models: entry.models.flatMap((model) => {
 				if (!fastModelIDs.has(model.modelID) || /-fast(?:@\d+[km])?$/i.test(model.id) || ids.has(`${model.id}-fast`)) return [model];
-				const row = rows.find((row) => row.id === model.modelID);
+				const row = rowByWireId.get(model.modelID);
 				const fastKey = `${model.id.replace(/@\d+(?:k|m)$/i, "")}-fast`;
 				const fastPrice = row && routingGroupKey(row.id) === void 0 && resolveModelPricingKey(fastKey)?.endsWith("-fast") ? getModelPricing(fastKey, pricingProvider(row.owned_by)) : void 0;
 				return [model, {
@@ -603,7 +608,10 @@ const findExecutable = async () => {
 const probeGateway = async (baseURL) => {
 	let response;
 	try {
-		response = await fetch(baseURL, { signal: AbortSignal.timeout(1500) });
+		response = await fetch(baseURL, {
+			signal: AbortSignal.timeout(1500),
+			redirect: "error"
+		});
 	} catch {
 		return false;
 	}
@@ -703,7 +711,7 @@ const fetchModels = async (baseURL, token = "magpie", agentID = "opencode") => {
 	});
 	if (!response.ok) throw new Error(`Magpie 模型发现失败：HTTP ${response.status}`);
 	const body = await response.json().catch(() => void 0);
-	if (!Array.isArray(body?.data) || body.data.some((model) => !model || typeof model.id !== "string" || typeof model.owned_by !== "string")) throw new Error("Magpie models 接口返回了无效的模型目录。");
+	if (!Array.isArray(body?.data) || body.data.some((model) => !model || typeof model.id !== "string")) throw new Error("Magpie models 接口返回了无效的模型目录。");
 	return body.data;
 };
 // src/commands.ts
@@ -813,6 +821,10 @@ const runMagpieAction = async (state, rawArg) => {
 		message: formatGateways(state)
 	};
 	if (arg === "refresh") {
+		if (state.isRefreshing()) return {
+			status: "report",
+			message: `${formatStatus(state)}\n\nalready refreshing`
+		};
 		const before = modelIDSet(state.getInventories());
 		try {
 			await state.refreshNow();
@@ -864,6 +876,7 @@ const collectModels = async (connections, load, signal) => {
 		connection,
 		models: await load(connection, signal)
 	})));
+	if (results.length === 0) return /* @__PURE__ */ new Map();
 	signal.throwIfAborted();
 	const catalog = /* @__PURE__ */ new Map();
 	for (const result of results) {
@@ -913,14 +926,15 @@ const drawImage = async (connection, input, signal) => {
 	else if (image?.url) {
 		const download = await fetch(image.url, {
 			redirect: "error",
-			signal
+			signal: AbortSignal.any([AbortSignal.timeout(3e4), ...signal ? [signal] : []])
 		});
-		if (download.ok) bytes = Buffer.from(await download.arrayBuffer());
+		if (!download.ok) throw new Error(`Magpie 图片下载失败：HTTP ${download.status}`);
+		bytes = Buffer.from(await download.arrayBuffer());
 	}
 	if (!bytes?.length) throw new Error("Magpie 没有返回图片。");
 	const folder = join(tmpdir(), "magpie-images");
 	await mkdir(folder, { recursive: true });
-	const path = join(folder, `image-${Date.now()}${extension(bytes)}`);
+	const path = join(folder, `image-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${extension(bytes)}`);
 	await writeFile(path, bytes);
 	return {
 		path,
@@ -932,6 +946,7 @@ const markdownImage = (path) => `![image](${/[\s()[\]]/.test(path) ? `<${path}>`
 const NAMESPACE = "magpie";
 /** One call to the model's code mode: found with `search`, never listed in its context. */
 const registerImageTools = (editor, connections) => {
+	if (connections.length === 0) return;
 	const defaultConnection = connections[connections.length - 1];
 	const list = (signal) => collectModels(connections, listImageModels, signal);
 	const options = {
@@ -1026,9 +1041,17 @@ const FAILED = /* @__PURE__ */ new Set([
 	"failed",
 	"cancelled",
 	"canceled",
-	"expired"
+	"expired",
+	"error",
+	"rejected"
 ]);
-const DONE = /* @__PURE__ */ new Set(["completed", "succeeded"]);
+const DONE = /* @__PURE__ */ new Set([
+	"completed",
+	"succeeded",
+	"success",
+	"done",
+	"complete"
+]);
 const headers = (connection) => ({
 	Authorization: `Bearer ${connection.token}`,
 	"X-Magpie-Agent": connection.agentID ?? "opencode"
@@ -1126,7 +1149,7 @@ const drawVideo = async (connection, input, signal, timing = {}) => {
 		if (!bytes.length) throw new Error("Magpie 没有返回视频。");
 		const folder = join(tmpdir(), "magpie-videos");
 		await mkdir(folder, { recursive: true });
-		const path = join(folder, `video-${Date.now()}.mp4`);
+		const path = join(folder, `video-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.mp4`);
 		await writeFile(path, bytes);
 		return {
 			path,
@@ -1141,6 +1164,7 @@ const drawVideo = async (connection, input, signal, timing = {}) => {
 /** A link to the saved file; a path with spaces or brackets goes in angle brackets so it still parses. */
 const markdownVideo = (path) => `[video](${/[\s()[\]]/.test(path) ? `<${path}>` : path})`;
 const registerVideoTools = (editor, connections) => {
+	if (connections.length === 0) return;
 	const defaultConnection = connections[connections.length - 1];
 	const list = (signal) => collectModels(connections, listVideoModels, signal);
 	const options = {
@@ -1396,7 +1420,7 @@ const setupPlugin = async (ctx) => {
 		if (disposed || refreshing) return;
 		refreshing = true;
 		try {
-			await apply(await discover(inventories, true));
+			await apply(await discover(inventories, !multi));
 		} catch (error) {
 			warn("模型刷新失败，保留上次目录：", error);
 			throw error;

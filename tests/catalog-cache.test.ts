@@ -236,7 +236,11 @@ describe('models.dev price catalog', () => {
     const preferred = await readCatalogCache();
     expect(preferred.path).toBe(join(root, 'magpie', 'models.json'));
     expect(preferred.data).not.toHaveProperty('cursor');
-    expect(await catalogSource()).toEqual({ path: preferred.path, age: expect.any(Number) });
+    expect(await catalogSource()).toEqual({
+      path: preferred.path,
+      age: expect.any(Number),
+      data: preferred.data,
+    });
   });
 
   it('downloads the catalog once and leaves the old file intact when a download fails', async () => {

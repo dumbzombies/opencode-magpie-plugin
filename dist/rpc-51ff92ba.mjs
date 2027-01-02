@@ -30,4 +30,4 @@ const rpcDefinition = {
 	} },
 	events: {}
 };
-export { SERVER_ID, TUI_ID, id, rpcDefinition };
+export { SERVER_ID, TUI_ID, rpcDefinition };

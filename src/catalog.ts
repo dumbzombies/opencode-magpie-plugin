@@ -41,7 +41,15 @@ export type Inventory = { info: ProviderInfo; models: ModelInfo2[] }[];
 
 /** Whether any model Magpie lists has no price in any source, which asks for a fresher catalog. */
 export const hasUnpricedModel = (inventory: Inventory): boolean =>
-  inventory.some((entry) => entry.models.some((model) => model.cost.length === 0));
+  inventory.some((entry) =>
+    entry.models.some(
+      (model) =>
+        model.cost.length === 0 &&
+        // Routing group entries have no builtin or models.dev price by design; exclude them.
+        !model.modelID.startsWith('group/') &&
+        !model.modelID.startsWith('auto/'),
+    ),
+  );
 
 /** Routing groups are named by their own source rather than by a member vendor. */
 const routingGroupName = (source: string): string | undefined =>
@@ -57,7 +65,7 @@ const routingGroupKey = (id: string): string | undefined => {
 const reasoningVariants = (row: MagpieModel, anthropic: boolean): ModelInfo2['variants'] => {
   if (row.reasoning === false) return [];
   const levels =
-    row.reasoning_levels ??
+    (row.reasoning_levels?.length ? row.reasoning_levels : undefined) ??
     row.supported_reasoning_levels?.map((level) =>
       typeof level === 'string' ? level : level.effort,
     ) ??
@@ -271,7 +279,10 @@ export const buildInventory = (
   baseURL: string,
   options: InventoryOptions = {},
 ): Inventory => {
-  const providers = new Map<string, Inventory[number]>();
+  const providers = new Map<
+    string,
+    { info: ProviderInfo; models: ModelInfo2[]; modelIds: Set<string> }
+  >();
   const apiKey = options.apiKey ?? 'magpie';
   const fastModelIDs = new Set(options.fastModelIDs);
   const presentation = options.presentation ?? { groups: [], order: new Map() };
@@ -359,10 +370,15 @@ export const buildInventory = (
           },
         },
         models: [],
+        modelIds: new Set<string>(),
       };
-      if (!entry.models.some((existing) => existing.id === model.id)) entry.models.push(model);
+      if (!entry.modelIds.has(model.id)) {
+        entry.models.push(model);
+        entry.modelIds.add(model.id);
+      }
       providers.set(providerID, entry);
     });
+  const rowByWireId = new Map(rows.map((row) => [row.id, row]));
   return [...providers.values()].map((entry) => {
     const ids = new Set(entry.models.map((model) => model.id));
     return {
@@ -374,7 +390,7 @@ export const buildInventory = (
           ids.has(`${model.id}-fast`)
         )
           return [model];
-        const row = rows.find((row) => row.id === model.modelID);
+        const row = rowByWireId.get(model.modelID);
         const fastKey = `${model.id.replace(/@\d+(?:k|m)$/i, '')}-fast`;
         const fastPrice =
           row &&

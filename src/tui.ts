@@ -2,7 +2,7 @@ import type { Plugin as TuiPlugin } from "@opencode/plugin/tui"
 import { TUI_ID } from "./ids.js"
 import { rpcDefinition, type MagpieRpcResult } from "./rpc.js"
 
-export { id } from "./ids.js"
+export { TUI_ID as id } from "./ids.js"
 export type { MagpieRpcResult } from "./rpc.js"
 
 export type V2TuiContext = TuiPlugin.Context

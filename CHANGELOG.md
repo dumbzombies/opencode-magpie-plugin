@@ -4,6 +4,27 @@ All notable changes to `opencode-magpie-plugin`. Releases without available note
 
 ## Unreleased
 
+### Bug fixes
+
+- Fixed `./tui` named `id` export: was exporting the server id `magpie.providers` instead of the TUI id `magpie.providers.tui`, causing id collision on hosts that read the named export.
+- Fixed `fetchModels` rejecting the entire catalog when any model row lacks `owned_by`; models without `owned_by` are now accepted (field is optional in the Magpie API).
+- Fixed `drawImage` URL fallback hanging indefinitely; now uses a 30-second timeout and throws a descriptive error on non-OK responses.
+- Fixed temp file collisions in image and video generation; filenames now include a random suffix (`image-<ts>-<rand>.png`, `video-<ts>-<rand>.mp4`).
+- Fixed crash in `collectModels` and `registerImageTools`/`registerVideoTools` when `connections` is empty.
+- Extended `FAILED`/`DONE` job status sets for video generation to include `error`, `rejected`, `success`, `done`, `complete`, preventing unknown terminal statuses from polling until the 20-minute deadline.
+- Fixed `reasoning_levels: []` blocking the fallback to `supported_reasoning_levels`; an empty `reasoning_levels` array now correctly defers to `supported_reasoning_levels`.
+- Fixed `hasUnpricedModel` triggering perpetual 6-hour models.dev refetch for routing groups, which intentionally have no built-in or models.dev price; routing group models are now excluded from the unpriced check.
+- Fixed double/triple reads of the models.dev cache file; `catalogSource` now parses the file once and threads the data through `readCatalogCache` and `loadCatalogCache`.
+- Fixed `attempts` map never being cleared after a successful models.dev fetch, preventing timely future refreshes.
+- Fixed clock-skew edge case where a future file `mtime` caused negative cache age, keeping the cache permanently non-stale.
+- Fixed multi-gateway runtime refresh being all-or-nothing; a single gateway failure no longer discards successful updates from all other gateways.
+- Fixed `/magpie refresh` allowing concurrent overlapping refreshes; a second call while a refresh is in progress now returns the current status immediately.
+- Fixed `probeGateway` following redirects by default; it now uses `redirect: 'error'` to match `fetchModels` security posture.
+- Improved O(n²) model deduplication in `buildInventory` to O(n) using a per-provider `Set`.
+- Improved fast-variant row lookup in `buildInventory` from O(n²) to O(1) using a wire-id `Map`.
+
+## Unreleased (previous)
+
 - Added the `./tui` entry point (`magpie.providers.tui`) plus the instant `/magpie` command over plugin RPC (`magpie.providers.run`), with `status`, `list`, `gateways`, and `refresh` subcommands rendering in a toast without a model roundtrip.
 - `/magpie refresh` reports added and removed model counts; unknown or empty arguments show the status report.
 - Removed the legacy server `magpie` command; `/magpie` is provided by the `./tui` entry.

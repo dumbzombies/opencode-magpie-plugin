@@ -1,4 +1,4 @@
-import { TUI_ID, id, rpcDefinition } from "./rpc-51ff92ba.mjs";
+import { TUI_ID, rpcDefinition } from "./rpc-51ff92ba.mjs";
 // src/tui.ts
 function errorText(error) {
 	if (error instanceof Error) return error.message;
@@ -59,4 +59,4 @@ var tui_default = {
 	id: TUI_ID,
 	setup
 };
-export { tui_default as default, id, setup };
+export { tui_default as default, TUI_ID as id, setup };

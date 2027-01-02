@@ -134,6 +134,9 @@ export const runMagpieAction = async (
   if (arg === 'list') return { status: 'report', message: formatList(state) };
   if (arg === 'gateways') return { status: 'report', message: formatGateways(state) };
   if (arg === 'refresh') {
+    if (state.isRefreshing()) {
+      return { status: 'report', message: `${formatStatus(state)}\n\nalready refreshing` };
+    }
     const before = modelIDSet(state.getInventories());
     try {
       await state.refreshNow();

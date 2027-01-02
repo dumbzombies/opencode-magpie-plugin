@@ -101,7 +101,7 @@ describe('magpie image', () => {
     connection.agentID = agentID;
     const result = await drawImage(connection, { prompt: 'a magpie', model: 'codex/gpt-image-2' });
     expect(received).toMatchObject({ model: 'codex/gpt-image-2', prompt: 'a magpie', n: 1 });
-    expect(result.path).toMatch(/magpie-images\/image-\d+\.png$/);
+    expect(result.path).toMatch(/magpie-images\/image-\d+-[a-z0-9]+\.png$/);
     expect(await readFile(result.path)).toEqual(PNG);
     expect(new Headers(fetch.mock.calls[0][1]?.headers).has('User-Agent')).toBe(false);
   });

@@ -124,7 +124,7 @@ describe('magpie video', () => {
     });
     expect(polls).toBe(2);
     expect(result).toMatchObject({ id: 'video_1', model: 'xai/video' });
-    expect(result.path).toMatch(/magpie-videos\/video-\d+\.mp4$/);
+    expect(result.path).toMatch(/magpie-videos\/video-\d+-[a-z0-9]+\.mp4$/);
     expect(await readFile(result.path)).toEqual(MP4);
   });
 

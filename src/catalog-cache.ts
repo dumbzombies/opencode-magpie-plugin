@@ -53,6 +53,8 @@ export type CatalogCache = {
   path: string;
   /** Whether `data` is older than the interval that applies. */
   stale: boolean;
+  /** Milliseconds since the cache file was last modified; absent when no file exists. */
+  age?: number;
 };
 
 /** Own writable cache, followed by read-only Magpie and OpenCode seed catalogs. */
@@ -87,21 +89,23 @@ const parse = (text: string): ModelsDevCatalog | undefined => {
   }
 };
 
-export type CatalogSource = { path: string; age: number } | undefined;
+export type CatalogSource = { path: string; age: number; data: ModelsDevCatalog } | undefined;
 
 /** First readable, valid catalog and its age; a corrupt file does not hide the seeds. */
 export const catalogSource = async (): Promise<CatalogSource> => {
   for (const path of cachePaths()) {
     let age: number;
+    let data: ModelsDevCatalog | undefined;
     try {
       const stats = await stat(path);
       if (!stats.isFile()) continue;
-      if (!parse(await readFile(path, 'utf8'))) continue;
-      age = Date.now() - stats.mtimeMs;
+      data = parse(await readFile(path, 'utf8'));
+      if (!data) continue;
+      age = Math.max(0, Date.now() - stats.mtimeMs);
     } catch {
       continue;
     }
-    return { path, age };
+    return { path, age, data };
   }
   return undefined;
 };
@@ -110,9 +114,7 @@ export const readCatalogCache = async (): Promise<CatalogCache> => {
   const [first] = cachePaths();
   const source = await catalogSource();
   if (!source) return { data: undefined, path: first, stale: true };
-  const data = parse(await readFile(source.path, 'utf8').catch(() => ''));
-  if (!data) return { data: undefined, path: source.path, stale: true };
-  return { data, path: source.path, stale: source.age > DAY };
+  return { data: source.data, path: source.path, stale: source.age > DAY, age: source.age };
 };
 
 /** Download the catalog and write it atomically, leaving the previous file intact on failure. */
@@ -146,7 +148,7 @@ export const loadCatalogCache = async (missing = false): Promise<CatalogCache> =
     (): CatalogCache => ({ data: undefined, path: cachePaths()[0], stale: true }),
   );
   const path = cachePaths()[0];
-  const due = cache.stale || (missing && missingPriceStale(await catalogSource()));
+  const due = cache.stale || (missing && missingPriceStale(cache));
   if (
     due &&
     !pending.has(path) &&
@@ -154,7 +156,9 @@ export const loadCatalogCache = async (missing = false): Promise<CatalogCache> =
   ) {
     attempts.set(path, Date.now());
     const task = fetchCatalogCache()
-      .then(() => {})
+      .then(() => {
+        attempts.delete(path);
+      })
       .catch((error: unknown) => {
         console.warn(
           '[magpie] models.dev 价格目录刷新失败，继续使用本地缓存：',
@@ -170,8 +174,8 @@ export const loadCatalogCache = async (missing = false): Promise<CatalogCache> =
 };
 
 /** A model Magpie gave no price for: refetch sooner than a day, as Magpie does. */
-export const missingPriceStale = (source: CatalogSource): boolean =>
-  (source?.age ?? Infinity) > MISSING_RETRY;
+export const missingPriceStale = (cache: Pick<CatalogCache, 'age'>): boolean =>
+  (cache.age ?? Infinity) > MISSING_RETRY;
 
 const bareID = (id: string): string => {
   const slash = id.indexOf('/');

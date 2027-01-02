@@ -202,7 +202,7 @@ export const setupPlugin: Plugin2['setup'] = async (ctx) => {
     if (disposed || refreshing) return;
     refreshing = true;
     try {
-      await apply(await discover(inventories, true));
+      await apply(await discover(inventories, !multi));
     } catch (error) {
       warn('模型刷新失败，保留上次目录：', error);
       throw error;

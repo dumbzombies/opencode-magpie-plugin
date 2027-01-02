@@ -894,7 +894,7 @@ const normalizeModelPricingKey = (key) => {
 	const withoutProviderSuffixes = stripProviderSuffixes(key);
 	const withoutContext = stripContextSuffixes(withoutProviderSuffixes);
 	const normalizedVersion = normalizeVersionSeparators(withoutContext);
-	return MODEL_PRICING_ALIASES[key] ?? MODEL_PRICING_ALIASES[withoutProviderSuffixes] ?? MODEL_PRICING_ALIASES[withoutContext] ?? MODEL_PRICING_ALIASES[normalizedVersion] ?? normalizedVersion;
+	return (Object.hasOwn(MODEL_PRICING_ALIASES, key) ? MODEL_PRICING_ALIASES[key] : void 0) ?? (Object.hasOwn(MODEL_PRICING_ALIASES, withoutProviderSuffixes) ? MODEL_PRICING_ALIASES[withoutProviderSuffixes] : void 0) ?? (Object.hasOwn(MODEL_PRICING_ALIASES, withoutContext) ? MODEL_PRICING_ALIASES[withoutContext] : void 0) ?? (Object.hasOwn(MODEL_PRICING_ALIASES, normalizedVersion) ? MODEL_PRICING_ALIASES[normalizedVersion] : void 0) ?? normalizedVersion;
 };
 const parseVersionedModelKey = (key) => {
 	const match = /^([a-z]+(?:-[a-z]+)*)-(\d+)(?:\.(\d+))?(?:-.+)?$/.exec(key);
@@ -924,12 +924,12 @@ const findVersionFallbackKey = (key) => {
 * 里的 context 位于中间，既剥不掉也命不中别名，整个 SKU 会拿不到价格。
 */
 const resolveModelPricingKey = (key) => {
-	if (MODEL_PRICINGS[key]) return key;
+	if (Object.hasOwn(MODEL_PRICINGS, key)) return key;
 	const { base, capability } = splitCapabilitySuffix(key);
 	const normalizedBase = normalizeModelPricingKey(base);
 	const candidates = capability ? [`${normalizedBase}${capability}`, normalizedBase] : [normalizedBase];
 	for (const candidate of candidates) {
-		if (MODEL_PRICINGS[candidate]) return candidate;
+		if (Object.hasOwn(MODEL_PRICINGS, candidate)) return candidate;
 		const versionFallback = findVersionFallbackKey(candidate);
 		if (versionFallback) return versionFallback;
 	}
@@ -939,7 +939,7 @@ const resolveModelPricingKey = (key) => {
 */
 const getModelPricing = (key, provider) => {
 	const resolvedKey = resolveModelPricingKey(key);
-	const entry = resolvedKey ? MODEL_PRICINGS[resolvedKey] : void 0;
+	const entry = resolvedKey && Object.hasOwn(MODEL_PRICINGS, resolvedKey) ? MODEL_PRICINGS[resolvedKey] : void 0;
 	const pricing = provider ? entry?.providers?.[provider] ?? entry?.default : entry?.default;
 	return pricing ? clonePricing(pricing) : void 0;
 };

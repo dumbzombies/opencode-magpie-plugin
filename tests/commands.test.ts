@@ -99,10 +99,10 @@ describe('formatStatus', () => {
 });
 
 describe('formatList', () => {
-  it('lists providers and models per gateway with selector IDs', () => {
+  it('lists providers and models per gateway with wire IDs', () => {
     const report = formatList(state());
-    expect(report).toContain('magpie-cursor/gpt-5.5  GPT-5.5');
-    expect(report).toContain('magpie-workbuddy/claude-opus-4-6  Claude Opus 4.6');
+    expect(report).toContain('cursor/gpt-5.5  GPT-5.5');
+    expect(report).toContain('workbuddy/claude-opus-4-6  Claude Opus 4.6');
     expect(report).toContain('Cursor (magpie-cursor)');
     expect(report).toContain('gateway #2 https://magpie.example.com/v1: no models');
   });

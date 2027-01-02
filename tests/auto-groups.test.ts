@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildInventory, type MagpieModel, parsePresentation } from '../src/catalog.js';
+import {
+  buildInventory,
+  type MagpieModel,
+  parsePresentation,
+  RELEASED_BASE,
+} from '../src/catalog.js';
 
 const baseURL = 'http://127.0.0.1:3425';
 const vendor: MagpieModel = { id: 'cursor/composer-2.5', owned_by: 'cursor' };
@@ -56,7 +61,7 @@ describe('Auto Group model IDs', () => {
     expect(entry.models[1]).toMatchObject({
       id: 'composer-2.5-fast',
       modelID: auto.id,
-      time: { released: 1000 },
+      time: { released: RELEASED_BASE + 1000 },
       body: { service_tier: 'priority' },
       cost: entry.models[0].cost,
     });

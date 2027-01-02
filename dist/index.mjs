@@ -379,6 +379,8 @@ const parseGroups = (value) => {
 		};
 	});
 };
+/** Base for order weights so time.released stays a plausible timestamp instead of 1970. */
+const RELEASED_BASE = Date.UTC(2025, 0, 1);
 const parseOrder = (value) => {
 	if (value === void 0) return /* @__PURE__ */ new Map();
 	if (!isRecord(value)) throw invalidOptions("options.order", "必须是对象");
@@ -389,7 +391,7 @@ const parseOrder = (value) => {
 		const weights = /* @__PURE__ */ new Map();
 		for (const [index, id] of ids.entries()) {
 			const modelID = requiredString(id, `${path}[${index}]`);
-			if (!weights.has(modelID)) weights.set(modelID, 1e3 - index * 10);
+			if (!weights.has(modelID)) weights.set(modelID, RELEASED_BASE + 1e3 - index * 10);
 		}
 		order.set(providerID, weights);
 	}
@@ -789,7 +791,7 @@ const formatList = (state) => {
 		lines.push(`gateway #${i + 1} ${gw.connection.baseURL}`);
 		for (const { info, models } of inv) {
 			lines.push(`  ${info.name} (${info.id})`);
-			for (const model of models) lines.push(`    - ${model.providerID}/${model.id}  ${model.name}`);
+			for (const model of models) lines.push(`    - ${model.modelID}  ${model.name}`);
 		}
 	});
 	return lines.join("\n");
@@ -912,7 +914,7 @@ const collectModels = async (connections, load, signal) => {
 			connection
 		});
 	}
-	if (results.every((result) => result.status === "rejected")) throw results[0].reason;
+	if (results.every((result) => result.status === "rejected")) throw new AggregateError(results.map((result) => result.reason), "All image gateways failed");
 	return catalog;
 };
 const extension = (bytes) => bytes.subarray(0, 4).equals(Buffer.from([

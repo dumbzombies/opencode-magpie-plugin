@@ -4,6 +4,7 @@ import {
   displayName,
   type MagpieModel,
   parsePresentation,
+  RELEASED_BASE,
 } from '../src/catalog.js';
 import plugin from '../src/index.js';
 import type { PluginContext } from '../src/opencode.js';
@@ -149,10 +150,10 @@ describe('catalog presentation', () => {
     ]);
     const models = byProvider(inventory, 'magpie-cursor').models;
     expect(models.map((model) => [model.id, model.time.released])).toEqual([
-      ['gemini-4-argon', 980],
-      ['gemini-4-argon-fast', 980],
-      ['grok-4.7@500k', 1000],
-      ['grok-4.7@500k-fast', 1000],
+      ['gemini-4-argon', RELEASED_BASE + 980],
+      ['gemini-4-argon-fast', RELEASED_BASE + 980],
+      ['grok-4.7@500k', RELEASED_BASE + 1000],
+      ['grok-4.7@500k-fast', RELEASED_BASE + 1000],
       ['other-model', 0],
       ['other-model-fast', 0],
     ]);
@@ -174,8 +175,8 @@ describe('catalog presentation', () => {
         model.time.released,
       ]),
     ).toEqual([
-      ['deepseek-v4.1-flash', 1000],
-      ['gpt-6-astra', 990],
+      ['deepseek-v4.1-flash', RELEASED_BASE + 1000],
+      ['gpt-6-astra', RELEASED_BASE + 990],
     ]);
     expect(byProvider(inventory, 'magpie-adams').models[0].id).toBe('deepseek-v4.1-flash');
   });

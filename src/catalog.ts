@@ -215,6 +215,9 @@ const parseGroups = (value: unknown): GroupBucket[] => {
   });
 };
 
+/** Base for order weights so time.released stays a plausible timestamp instead of 1970. */
+export const RELEASED_BASE = Date.UTC(2025, 0, 1);
+
 const parseOrder = (value: unknown): Map<string, Map<string, number>> => {
   if (value === undefined) return new Map();
   if (!isRecord(value)) throw invalidOptions('options.order', '必须是对象');
@@ -226,10 +229,8 @@ const parseOrder = (value: unknown): Map<string, Map<string, number>> => {
     for (const [index, id] of ids.entries()) {
       const modelID = requiredString(id, `${path}[${index}]`);
       // The first mention wins, so a repeated id does not sink below models listed after it.
-      // shortcut: time.released encodes user sort order (1000, 990, ...) not a real timestamp.
-      // Cross-provider date sorting would rank all Magpie models before 1970-01-01. Fix if
-      // OpenCode adds cross-provider timestamp sorting.
-      if (!weights.has(modelID)) weights.set(modelID, 1000 - index * 10);
+      // time.released encodes user sort order (1000, 990, ...) offset from RELEASED_BASE.
+      if (!weights.has(modelID)) weights.set(modelID, RELEASED_BASE + 1000 - index * 10);
     }
     order.set(providerID, weights);
   }

@@ -69,7 +69,7 @@ export const formatList = (state: MagpieRuntimeState): string => {
     for (const { info, models } of inv) {
       lines.push(`  ${info.name} (${info.id})`);
       for (const model of models) {
-        lines.push(`    - ${model.providerID}/${model.id}  ${model.name}`);
+        lines.push(`    - ${model.modelID}  ${model.name}`);
       }
     }
   });

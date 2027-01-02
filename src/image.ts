@@ -59,7 +59,8 @@ export const collectModels = async (
     const { connection, models } = result.value;
     for (const { id, name } of models) catalog.set(id, { name, connection });
   }
-  if (results.every((result) => result.status === 'rejected')) throw results[0].reason;
+  if (results.every((result) => result.status === 'rejected'))
+    throw new AggregateError(results.map((result) => result.reason), 'All image gateways failed');
   return catalog;
 };
 
